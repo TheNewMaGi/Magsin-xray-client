@@ -1,0 +1,33 @@
+{
+	email {$ACME_EMAIL}
+	# Uncomment while testing against the staging ACME endpoint:
+	# acme_ca https://acme-staging-v02.api.letsencrypt.org/directory
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# The Android app talks only to PocketBase. There is no public sign-up and
+	# no admin panel exposure here; the dashboard is reached over an SSH tunnel.
+
+	# PocketBase realtime + API
+	reverse_proxy pocketbase:8090 {
+		header_up X-Real-IP {remote_host}
+		# SSE / realtime support
+		flush_interval -1
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "no-referrer"
+		-Server
+	}
+
+	log {
+		output file /data/access.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+	}
+}

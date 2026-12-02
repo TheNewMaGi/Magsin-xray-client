@@ -1,0 +1,61 @@
+name: magsin-vpn
+
+services:
+  pocketbase:
+    build:
+      context: .
+      dockerfile: Dockerfile.pocketbase
+      args:
+        PB_VERSION: ${PB_VERSION:-0.42.2}
+    container_name: magsin-pocketbase
+    restart: unless-stopped
+    # PocketBase is launched via the image's CMD (full path); do NOT override
+    # with a bare "serve" here, or runc looks for an executable named serve.
+    environment:
+      # --- PasarGuard panel (server side only, never exposed to the app) ---
+      PG_BASE_URL: ${PG_BASE_URL:?set PG_BASE_URL in .env}
+      PG_SUB_PATH: ${PG_SUB_PATH:-sub}
+      PG_TIMEOUT_MS: ${PG_TIMEOUT_MS:-8000}
+      # Optional: only needed for the phase-2 auto-provisioning hook.
+      PG_ADMIN_TOKEN: ${PG_ADMIN_TOKEN:-}
+      # Admin panel -> PasarGuard user provisioning (see .env.example).
+      PG_ADMIN_USER: ${PG_ADMIN_USER:-}
+      PG_ADMIN_PASS: ${PG_ADMIN_PASS:-}
+      PG_DEFAULT_GROUP: ${PG_DEFAULT_GROUP:-}
+      PG_SUB_URL_TEMPLATE: ${PG_SUB_URL_TEMPLATE:-}
+      # --- App behaviour ---
+      MAGSIN_CACHE_TTL: ${MAGSIN_CACHE_TTL:-60}
+      MAGSIN_SUPPORT_URL: ${MAGSIN_SUPPORT_URL:-https://t.me/magsin_support}
+    volumes:
+      - ./pb_data:/pb/pb_data
+      - ./pb_migrations:/pb/pb_migrations
+      - ./pb_hooks:/pb/pb_hooks
+      # Web admin panel, served by PocketBase at /panel/
+      - ./pb_public:/pb/pb_public
+    expose:
+      - "8090"
+    # Uncomment to reach the admin dashboard directly on the host during setup.
+    # ports:
+    #   - "127.0.0.1:8090:8090"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: magsin-caddy
+    restart: unless-stopped
+    depends_on:
+      - pocketbase
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

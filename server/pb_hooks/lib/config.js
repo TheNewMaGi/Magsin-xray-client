@@ -1,0 +1,63 @@
+/// <reference path="../../pb_data/types.d.ts" />
+
+/**
+ * Server-side configuration, read from the container environment.
+ * Nothing here is ever sent to the Android app.
+ */
+
+function env(name, fallback) {
+    var value = $os.getenv(name);
+    if (value === null || value === undefined || value === "") return fallback;
+    return value;
+}
+
+function envInt(name, fallback) {
+    var raw = env(name, "");
+    if (raw === "") return fallback;
+    var n = parseInt(raw, 10);
+    return isNaN(n) ? fallback : n;
+}
+
+module.exports = {
+    pgBaseUrl: function () {
+        return env("PG_BASE_URL", "http://127.0.0.1:8080");
+    },
+    pgSubPath: function () {
+        return env("PG_SUB_PATH", "sub").replace(/^\/+|\/+$/g, "");
+    },
+    pgTimeoutMs: function () {
+        return envInt("PG_TIMEOUT_MS", 8000);
+    },
+    pgAdminToken: function () {
+        return env("PG_ADMIN_TOKEN", "");
+    },
+    /**
+     * Panel dashboard credentials used by the admin panel to provision users.
+     * Only the token derived from them is cached in memory; the password never
+     * leaves the container.
+     */
+    pgAdminUser: function () {
+        return env("PG_ADMIN_USER", "");
+    },
+    pgAdminPass: function () {
+        return env("PG_ADMIN_PASS", "");
+    },
+    /** Group id/name applied to new users when the admin does not pick one. */
+    pgDefaultGroup: function () {
+        return env("PG_DEFAULT_GROUP", "");
+    },
+    /**
+     * Optional template for the subscription link handed to the app, e.g.
+     * "https://sub.example.com/sub/{token}". When empty, the panel's own
+     * `subscription_url` is used.
+     */
+    pgSubUrlTemplate: function () {
+        return env("PG_SUB_URL_TEMPLATE", "");
+    },
+    cacheTtl: function () {
+        return envInt("MAGSIN_CACHE_TTL", 60);
+    },
+    supportUrl: function () {
+        return env("MAGSIN_SUPPORT_URL", "https://t.me/magsin_support");
+    },
+};

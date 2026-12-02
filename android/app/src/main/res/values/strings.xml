@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Magsin</string>
+
+    <!-- Login -->
+    <string name="login_title">ورود به Magsin</string>
+    <string name="login_subtitle">نام کاربری و رمز عبوری که از پشتیبانی گرفته‌اید را وارد کنید.</string>
+    <string name="login_username">نام کاربری</string>
+    <string name="login_password">رمز عبور</string>
+    <string name="login_button">ورود</string>
+    <string name="login_no_account">اشتراک ندارید؟</string>
+    <string name="login_contact_support">تماس با پشتیبانی</string>
+
+    <!-- Home -->
+    <string name="home_connect">اتصال</string>
+    <string name="home_disconnect">قطع</string>
+    <string name="home_current_server">سرور فعلی</string>
+    <string name="home_change">تغییر</string>
+    <string name="home_download">دانلود</string>
+    <string name="home_upload">آپلود</string>
+    <string name="home_usage">حجم مصرفی</string>
+    <string name="home_days_left">روز تا پایان اشتراک</string>
+    <string name="home_state_connected">متصل است</string>
+    <string name="home_state_connecting">در حال اتصال…</string>
+    <string name="home_state_disconnecting">در حال قطع…</string>
+    <string name="home_state_disconnected">قطع است</string>
+
+    <!-- Servers -->
+    <string name="servers_title">سرورها</string>
+    <string name="servers_loaded_from_sub">از اشتراک شما بارگذاری شد</string>
+    <string name="servers_auto">خودکار (کمترین پینگ)</string>
+    <string name="servers_refresh">به‌روزرسانی اشتراک</string>
+    <string name="servers_empty">سروری یافت نشد</string>
+
+    <!-- Account -->
+    <string name="account_title">حساب</string>
+    <string name="account_active">اشتراک فعال</string>
+    <string name="account_protocol">پروتکل</string>
+    <string name="account_split">تقسیم ترافیک برنامه‌ها</string>
+    <string name="account_language">زبان</string>
+    <string name="account_support">پشتیبانی</string>
+    <string name="account_logout">خروج از حساب</string>
+    <string name="account_expiry">انقضا</string>
+    <string name="account_days_left">%1$s روز دیگر</string>
+
+    <!-- Nav -->
+    <string name="nav_home">خانه</string>
+    <string name="nav_servers">سرورها</string>
+    <string name="nav_account">حساب</string>
+
+    <!-- Subscription states -->
+    <string name="sub_expired">اشتراک شما منقضی شده است</string>
+    <string name="sub_exhausted">حجم اشتراک شما به پایان رسیده است</string>
+    <string name="sub_inactive">اشتراک شما فعال نیست</string>
+    <string name="sub_inactive_hint">برای تمدید با پشتیبانی Magsin تماس بگیرید.</string>
+
+    <!-- Notification -->
+    <string name="vpn_channel_name">وضعیت اتصال</string>
+    <string name="vpn_channel_desc">اعلان دائمی هنگام اتصال VPN</string>
+    <string name="vpn_notification_title">Magsin متصل است</string>
+    <string name="vpn_notification_text">%1$s</string>
+
+    <!-- Errors -->
+    <string name="error_network">عدم اتصال به سرور. اینترنت خود را بررسی کنید.</string>
+    <string name="error_invalid_credentials">نام کاربری یا رمز عبور اشتباه است.</string>
+    <string name="error_account_disabled">حساب شما غیرفعال است. با پشتیبانی تماس بگیرید.</string>
+    <string name="error_unknown">خطای نامشخص. لطفاً دوباره تلاش کنید.</string>
+    <string name="error_vpn_permission">برای اتصال، اجازه ساخت VPN لازم است.</string>
+</resources>

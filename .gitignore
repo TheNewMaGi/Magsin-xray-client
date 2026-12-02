@@ -1,0 +1,36 @@
+# --- secrets / local config -------------------------------------------------
+.env
+server/.env
+*.keystore
+*.jks
+keystore.properties
+local.properties
+
+# --- PocketBase runtime data ------------------------------------------------
+server/pb_data/
+server/pb_hooks/../pb_data/
+*.db
+*.db-shm
+*.db-wal
+
+# --- Android ----------------------------------------------------------------
+android/.gradle/
+android/build/
+android/app/build/
+android/.idea/
+android/local.properties
+android/captures/
+*.apk
+*.aab
+*.iml
+
+# --- Freebuff ---------------------------------------------------------------
+.freebuff/
+.cloud-attachments/
+.cloud-attachments*.txt
+
+# --- OS / editor ------------------------------------------------------------
+.DS_Store
+Thumbs.db
+*.log
+android/app/libs/libv2ray.aar

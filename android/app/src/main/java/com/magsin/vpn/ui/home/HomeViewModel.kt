@@ -1,0 +1,63 @@
+package com.magsin.vpn.ui.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.magsin.vpn.data.prefs.AppSettings
+import com.magsin.vpn.data.repo.SubscriptionRepository
+import com.magsin.vpn.domain.model.ServerConfig
+import com.magsin.vpn.domain.model.Subscription
+import com.magsin.vpn.vpn.VpnFailure
+import com.magsin.vpn.vpn.VpnManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class HomeViewModel @Inject constructor(
+    private val subscriptionRepository: SubscriptionRepository,
+    private val vpnManager: VpnManager,
+    private val appSettings: AppSettings,
+) : ViewModel() {
+
+    val subscription: StateFlow<Subscription?> = subscriptionRepository.subscription
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val connectionState = vpnManager.state
+    val traffic = vpnManager.traffic
+    val lastError: StateFlow<VpnFailure?> = vpnManager.lastError
+
+    /**
+     * The server the big button will connect to: the automatic best-ping
+     * choice, or the one the user picked on the Servers screen.
+     */
+    val currentServer: StateFlow<ServerConfig?> = combine(
+        subscriptionRepository.servers,
+        appSettings.selectedServerId,
+        appSettings.autoSelect,
+    ) { servers, selectedId, autoSelect ->
+        when {
+            servers.isEmpty() -> null
+            autoSelect || selectedId == null ->
+                servers.minByOrNull { it.pingMs ?: Int.MAX_VALUE } ?: servers.first()
+            else ->
+                servers.firstOrNull { it.id == selectedId } ?: servers.first()
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun connect(server: ServerConfig?) {
+        if (server == null) return
+        vpnManager.connect(server)
+    }
+
+    fun disconnect() = vpnManager.disconnect()
+
+    fun refresh() {
+        viewModelScope.launch { subscriptionRepository.refresh() }
+    }
+
+    fun clearError() = vpnManager.clearError()
+}

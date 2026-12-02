@@ -1,0 +1,223 @@
+/// <reference path="../../pb_data/types.d.ts" />
+
+/**
+ * Request handlers for the Magsin API.
+ *
+ * Kept in a required module (not inline in main.pb.js) because PocketBase's
+ * JSVM does not expose a `.pb.js` file's top-level declarations to the route
+ * handlers registered from it.
+ */
+
+var $config = require(__hooks + "/lib/config.js");
+var $errors = require(__hooks + "/lib/errors.js");
+var $pg = require(__hooks + "/lib/pasarguard.js");
+var $links = require(__hooks + "/lib/links.js");
+
+var MagsinError = $errors.MagsinError;
+
+function noStore(e) {
+    e.response.header().set("Cache-Control", "no-store, max-age=0");
+    e.response.header().set("Pragma", "no-cache");
+}
+
+/** Reads a JSON body from a request, tolerating PocketBase's wrappers. */
+function readBody(e) {
+    var info;
+    try {
+        info = e.requestInfo();
+    } catch (err) {
+        info = null;
+    }
+    var body = info ? info.body : null;
+    if (!body) return {};
+    if (typeof body === "string") {
+        try {
+            return JSON.parse(body);
+        } catch (err) {
+            return {};
+        }
+    }
+    return body;
+}
+
+function fail(e, err) {
+    noStore(e);
+    if ($errors.isMagsinError(err)) {
+        return e.json(err.status, { error: err.code, message: err.message });
+    }
+    // Never leak internals to the client; the detail goes to the PB log.
+    console.error("magsin: " + (err && err.message ? err.message : String(err)));
+    return e.json(500, {
+        error: "internal_error",
+        message: "خطای داخلی سرور. لطفاً بعداً تلاش کنید.",
+    });
+}
+
+/** Loads the caller's own record (server-side reads include hidden fields). */
+function currentUser(e) {
+    if (!e.auth) {
+        throw new MagsinError(401, "unauthorized", "ابتدا وارد حساب خود شوید.");
+    }
+    var record;
+    try {
+        record = e.app.findRecordById("users", e.auth.id);
+    } catch (err) {
+        throw new MagsinError(401, "unauthorized", "حساب کاربری یافت نشد.");
+    }
+    return record;
+}
+
+function requireActive(record) {
+    if (!record.getBool("is_active")) {
+        throw new MagsinError(
+            403,
+            "account_disabled",
+            "حساب شما غیرفعال است. با پشتیبانی Magsin تماس بگیرید."
+        );
+    }
+}
+
+/**
+ * The stored subscription value: either the full subscription URL the panel
+ * shows the admin, or just its token. Resolution to /info and /raw happens in
+ * the PasarGuard client.
+ */
+function subscriptionUrl(record) {
+    var subUrl = record.getString("pg_sub_url");
+    if (!subUrl) {
+        throw new MagsinError(
+            409,
+            "subscription_missing",
+            "برای حساب شما اشتراکی ثبت نشده است. با پشتیبانی تماس بگیرید."
+        );
+    }
+    return subUrl;
+}
+
+/** GET /api/magsin/me */
+function handleMe(e) {
+    try {
+        var record = currentUser(e);
+        requireActive(record);
+        var subUrl = subscriptionUrl(record);
+        var info = $pg.getSubscriptionInfo(subUrl);
+
+        noStore(e);
+        return e.json(200, {
+            username: record.getString("username"),
+            is_active: true,
+            plan_note: record.getString("plan_note"),
+            status: info.status,
+            used_traffic: info.used_traffic,
+            lifetime_used_traffic: info.lifetime_used_traffic,
+            data_limit: info.data_limit,
+            expire_at: info.expire_at,
+            expire_timestamp: info.expire_timestamp,
+            days_left: info.days_left,
+            online_at: info.online_at,
+            group_names: info.group_names,
+            can_connect: info.can_connect,
+            block_reason: info.block_reason,
+            cached: info.cached,
+            support_url: $config.supportUrl(),
+            fetched_at: new Date().toISOString(),
+        });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/** GET /api/magsin/configs */
+function handleConfigs(e) {
+    try {
+        var record = currentUser(e);
+        requireActive(record);
+        var subUrl = subscriptionUrl(record);
+
+        // Don't hand out configs for a dead subscription, but still answer with
+        // the reason so the app can show a proper screen.
+        var info = $pg.getSubscriptionInfo(subUrl);
+        if (!info.can_connect) {
+            throw new MagsinError(
+                403,
+                info.block_reason === "limited"
+                    ? "subscription_exhausted"
+                    : "subscription_inactive",
+                info.block_reason === "limited"
+                    ? "حجم اشتراک شما به پایان رسیده است."
+                    : "اشتراک شما فعال نیست. با پشتیبانی Magsin تماس بگیرید."
+            );
+        }
+
+        var all = $pg.parseLinks($pg.getSubscriptionLinks(subUrl));
+        // The panel may prepend an account-info entry (username + remaining
+        // quota in its remark). It is a share link but not a server.
+        var username = record.getString("username");
+        var configs = all.filter(function (config) {
+            return !$links.isInfoEntry(config, username);
+        });
+
+        noStore(e);
+        return e.json(200, {
+            count: configs.length,
+            updated_at: new Date().toISOString(),
+            configs: configs,
+        });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/**
+ * POST /api/magsin/password
+ *
+ * The users collection is not writable by its owner (updateRule is null), so
+ * this narrow route is the only way an app user can change their own
+ * password. The current password is verified server-side before the hash is
+ * replaced; setPassword() also rotates the token key, which signs out every
+ * other session of the account.
+ */
+function handleChangePassword(e) {
+    try {
+        var record = currentUser(e);
+        var body = readBody(e);
+        var currentPassword = String(body.current_password || "");
+        var newPassword = String(body.new_password || "");
+
+        if (!currentPassword) {
+            throw new MagsinError(422, "password_required", "رمز فعلی را وارد کنید.");
+        }
+        if (newPassword.length < 8) {
+            throw new MagsinError(
+                422,
+                "password_too_short",
+                "رمز جدید باید حداقل ۸ کاراکتر باشد."
+            );
+        }
+        if (newPassword === currentPassword) {
+            throw new MagsinError(
+                422,
+                "password_same",
+                "رمز جدید باید با رمز فعلی متفاوت باشد."
+            );
+        }
+        if (!record.validatePassword(currentPassword)) {
+            throw new MagsinError(403, "invalid_password", "رمز فعلی درست نیست.");
+        }
+
+        record.setPassword(newPassword);
+        e.app.save(record);
+
+        noStore(e);
+        return e.json(200, { ok: true });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+module.exports = {
+    handleMe: handleMe,
+    handleConfigs: handleConfigs,
+    handleChangePassword: handleChangePassword,
+};
+

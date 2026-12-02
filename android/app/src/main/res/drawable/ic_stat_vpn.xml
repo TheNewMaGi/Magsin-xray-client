@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Monochrome status-bar icon (shields are drawn as a solid glyph). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24"
+    android:tint="#FFFFFF">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,2 L20,5.5 V11 C20,15.6 16.6,19.8 12,21.5 C7.4,19.8 4,15.6 4,11 V5.5 Z M12,4.2 L6,6.8 V11 C6,14.5 8.4,17.8 12,19.4 C15.6,17.8 18,14.5 18,11 V6.8 Z" />
+</vector>

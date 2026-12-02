@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DayNight: the window background follows the system so a cold start
+         never flashes the wrong colour before Compose takes over. -->
+    <style name="Theme.Magsin" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowBackground">@color/magsin_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="colorPrimary">@color/magsin_accent</item>
+        <item name="colorOnPrimary">@color/magsin_text</item>
+        <item name="colorSurface">@color/magsin_card</item>
+        <item name="colorOnSurface">@color/magsin_text</item>
+    </style>
+</resources>
