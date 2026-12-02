@@ -87,7 +87,7 @@ fun LoginScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Spacer(Modifier.height(28.dp))
-        MagsinLogo(size = 90.dp, cornerRadius = 26.dp)
+        MagsinLogo(size = 90.dp)
         Spacer(Modifier.height(22.dp))
 
         Text(

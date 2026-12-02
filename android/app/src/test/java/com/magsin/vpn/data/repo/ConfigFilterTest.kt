@@ -21,8 +21,8 @@ class ConfigFilterTest {
     )
 
     @Test
-    fun hidesEntryWithUsername() {
-        assertTrue(ConfigFilter.isInfoEntry("user_1042 | Germany", "user_1042"))
+    fun hidesEntryWithUsernameAndAccountInfo() {
+        assertTrue(ConfigFilter.isInfoEntry("user_1042 | 12 days left", "user_1042"))
         assertTrue(ConfigFilter.isInfoEntry("USER_1042 · 12.4 GB left", "user_1042"))
     }
 
@@ -38,6 +38,35 @@ class ConfigFilterTest {
         assertFalse(ConfigFilter.isInfoEntry("آلمان · فرانکفورت", "user_1042"))
         assertFalse(ConfigFilter.isInfoEntry("🇳🇱 NL-01 | 10 GB", null))
         assertFalse(ConfigFilter.isInfoEntry("DE - Frankfurt", null))
+    }
+
+    @Test
+    fun keepsRealServerThatAlsoMentionsTheUsername() {
+        // The panel may put the username in every host remark; only the entry
+        // that is pure account metadata should be dropped.
+        assertFalse(ConfigFilter.isInfoEntry("user_1042 | Germany", "user_1042"))
+        assertFalse(ConfigFilter.isInfoEntry("user_1042@Magsin · Amsterdam", "user_1042"))
+    }
+
+    @Test
+    fun keepsRealServerWithQuotaOrTrafficInItsName() {
+        assertFalse(ConfigFilter.isInfoEntry("Magsin | Germany | 50 GB Traffic", null))
+        assertFalse(ConfigFilter.isInfoEntry("🇩🇪 Frankfurt · 10 GB left", null))
+        assertFalse(ConfigFilter.isInfoEntry("Plan DE-01 | 50GB", null))
+    }
+
+    @Test
+    fun hidesAccountEntryWithoutUnits() {
+        assertTrue(ConfigFilter.isInfoEntry("user_1042 | 12 days", "user_1042"))
+        assertTrue(ConfigFilter.isInfoEntry("Magsin VPN | 30GB", "user_1042"))
+        assertTrue(ConfigFilter.isInfoEntry("12 روز", "user_1042"))
+    }
+
+    @Test
+    fun keepsFlagAndIndexNames() {
+        assertFalse(ConfigFilter.isInfoEntry("🇩🇪 12", "user_1042"))
+        assertFalse(ConfigFilter.isInfoEntry("🇳🇱 01", null))
+        assertFalse(ConfigFilter.isInfoEntry("12", null))
     }
 
     @Test

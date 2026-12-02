@@ -1,6 +1,7 @@
 package com.magsin.vpn.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,12 +31,13 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.magsin.vpn.R
 import com.magsin.vpn.ui.theme.MagsinAccent
 import com.magsin.vpn.ui.theme.MagsinAccentLight
 import com.magsin.vpn.ui.theme.MagsinAccentSecondary
@@ -51,27 +53,14 @@ import com.magsin.vpn.ui.theme.MagsinTextSecondary
 fun Modifier.mirrorInRtl(): Modifier =
     if (LocalLayoutDirection.current == LayoutDirection.Rtl) scale(-1f, 1f) else this
 
-/** Magsin mark: a rounded violet/cyan square with an "M". */
+/** The Magsin brand mark (M on a globe), shared by the header and login. */
 @Composable
-fun MagsinLogo(size: Dp = 72.dp, cornerRadius: Dp = 20.dp) {
-    Box(
-        modifier = Modifier
-            .size(size)
-            .clip(RoundedCornerShape(cornerRadius))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(MagsinAccent, MagsinAccentSecondary),
-                ),
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = "M",
-            color = MagsinOnAccent,
-            fontSize = (size.value * 0.48f).sp,
-            fontWeight = FontWeight.Bold,
-        )
-    }
+fun MagsinLogo(size: Dp = 72.dp) {
+    Image(
+        painter = painterResource(R.drawable.ic_magsin_mark),
+        contentDescription = null,
+        modifier = Modifier.size(size),
+    )
 }
 
 /** Standard surface used across the screens. */

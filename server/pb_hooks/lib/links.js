@@ -353,19 +353,68 @@ function parseSsr(raw) {
  * Panels sometimes insert an account-info entry into the subscription: a valid
  * share link whose remark is the username plus the remaining quota. It is not
  * a server, so it must never reach the app's server list.
+ *
+ * Remarks are configurable and may contain the username or a traffic amount
+ * for real servers too ("user_1042 | Germany"), so matching those tokens alone
+ * hides real configs. Instead, strip all account-metadata tokens: if a
+ * meaningful word is left, the entry is a real server.
  */
 var TRAFFIC_AMOUNT = /[0-9۰-۹٠-٩]+(?:[.,][0-9۰-۹٠-٩]+)?\s*(?:GB|MB|TB|KB|گیگ|مگ|ترابایت)/i;
-var INFO_WORD = /(remaining|left|expire[sd]?|traffic|usage|باقی|مانده|حجم|انقضا|ترافیک|مصرف)/i;
+var DAYS = /[0-9۰-۹٠-٩]+\s*(?:days?|روز)/i;
+var INFO_WORD = /(remaining|left|expire[sd]?|traffic|usage|days?|باقی|مانده|حجم|انقضا|ترافیک|مصرف|روز)/i;
+var LABEL_WORD = /(magsin|vpn|config|account|plan|حساب|کانفیگ|اشتراک|اکانت|پلن)/i;
+var DIGITS = /[0-9۰-۹٠-٩]/;
+var LETTER = /[A-Za-z\u00C0-\u024F\u0370-\u052F\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u0900-\u0DFF\u0E00-\u0EFF\u0F00-\u0FFF\u1000-\u109F\u10A0-\u10FF\u1100-\u11FF\u1E00-\u1FFF\u2C00-\u2DFF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uF900-\uFAFF]/;
+
+function stripAll(text, re) {
+    return text.replace(new RegExp(re.source, "gi"), " ");
+}
+
+/** Removes every occurrence of a literal string, case-insensitively. */
+function stripLiteral(text, needle) {
+    if (!needle) return text;
+    var lower = text.toLowerCase();
+    var target = needle.toLowerCase();
+    var out = "";
+    var from = 0;
+    while (true) {
+        var at = lower.indexOf(target, from);
+        if (at === -1) {
+            out += text.substring(from);
+            break;
+        }
+        out += text.substring(from, at) + " ";
+        from = at + target.length;
+    }
+    return out;
+}
 
 function isInfoEntry(config, username) {
     if (!config) return false;
     var name = String(config.name || "").trim();
     if (!name) return false;
 
-    var user = String(username || "").trim().toLowerCase();
-    if (user && name.toLowerCase().indexOf(user) !== -1) return true;
+    var user = String(username || "").trim();
+    var residual = stripLiteral(name, user);
+    residual = stripAll(residual, TRAFFIC_AMOUNT);
+    residual = stripAll(residual, DAYS);
+    residual = stripAll(residual, INFO_WORD);
+    residual = stripAll(residual, LABEL_WORD);
 
-    return TRAFFIC_AMOUNT.test(name) && INFO_WORD.test(name);
+    // A real server remark ("Germany", "آلمان · فرانکفورت") still has a
+    // meaningful word after the account tokens are removed.
+    if (LETTER.test(residual)) return false;
+
+    // Only account metadata is left. Require an actual account signal, so a
+    // bare username, an empty remark or a flag-plus-index name ("🇩🇪 12")
+    // never hides anything.
+    var mentionsUser = !!user && name.toLowerCase().indexOf(user.toLowerCase()) !== -1;
+    return (
+        TRAFFIC_AMOUNT.test(name) ||
+        DAYS.test(name) ||
+        INFO_WORD.test(name) ||
+        (mentionsUser && DIGITS.test(name))
+    );
 }
 
 module.exports = {

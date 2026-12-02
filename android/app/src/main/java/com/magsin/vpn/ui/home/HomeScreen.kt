@@ -157,7 +157,7 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            MagsinLogo(size = 40.dp, cornerRadius = 13.dp)
+            MagsinLogo(size = 40.dp)
             Spacer(Modifier.size(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
