@@ -6,7 +6,10 @@ services:
       context: .
       dockerfile: Dockerfile.pocketbase
       args:
-        PB_VERSION: ${PB_VERSION:-0.42.2}
+        # Must match Dockerfile.pocketbase and the version the hooks are
+        # tested against. A version that does not exist makes the image build
+        # fail with a 404 from the release download.
+        PB_VERSION: ${PB_VERSION:-0.40.6}
     container_name: magsin-pocketbase
     restart: unless-stopped
     # PocketBase is launched via the image's CMD (full path); do NOT override
