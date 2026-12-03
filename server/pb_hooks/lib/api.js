@@ -11,6 +11,7 @@
 var $config = require(__hooks + "/lib/config.js");
 var $errors = require(__hooks + "/lib/errors.js");
 var $pg = require(__hooks + "/lib/pasarguard.js");
+var $pgAdmin = require(__hooks + "/lib/pgadmin.js");
 var $links = require(__hooks + "/lib/links.js");
 
 var MagsinError = $errors.MagsinError;
@@ -43,6 +44,12 @@ function readBody(e) {
 function fail(e, err) {
     noStore(e);
     if ($errors.isMagsinError(err)) {
+        // Also logged: an account that cannot load its subscription must leave
+        // a trace in `docker logs`, otherwise the app's blank screen is the
+        // only symptom the operator ever sees.
+        console.error(
+            "magsin: " + err.status + " " + err.code + " (" + (e.auth ? e.auth.id : "anon") + ")"
+        );
         return e.json(err.status, { error: err.code, message: err.message });
     }
     // Never leak internals to the client; the detail goes to the PB log.
@@ -81,17 +88,45 @@ function requireActive(record) {
  * The stored subscription value: either the full subscription URL the panel
  * shows the admin, or just its token. Resolution to /info and /raw happens in
  * the PasarGuard client.
+ *
+ * Accounts created by hand (or imported) can exist in the panel without the
+ * hidden link ever being stored here, so it is resolved once from the panel
+ * and written back. Only server-side code can read `pg_sub_url`.
  */
-function subscriptionUrl(record) {
+function subscriptionUrl(e, record) {
     var subUrl = record.getString("pg_sub_url");
-    if (!subUrl) {
-        throw new MagsinError(
-            409,
-            "subscription_missing",
-            "برای حساب شما اشتراکی ثبت نشده است. با پشتیبانی تماس بگیرید."
+    if (subUrl) return subUrl;
+
+    var panelUsername = record.getString("pg_username") || record.getString("username");
+    var resolved = "";
+    try {
+        resolved = $pgAdmin.subscriptionUrlOf($pgAdmin.findPanelUser(panelUsername), "");
+    } catch (err) {
+        // No admin credentials configured, or the panel is down: fall through
+        // to the explicit error below (the detail stays in the server log).
+        console.error(
+            "magsin: panel link lookup failed for " +
+                panelUsername +
+                ": " +
+                (err && err.message ? err.message : String(err))
         );
     }
-    return subUrl;
+
+    if (resolved) {
+        try {
+            record.set("pg_sub_url", resolved);
+            e.app.save(record);
+        } catch (err) {
+            console.error("magsin: could not store the resolved subscription link");
+        }
+        return resolved;
+    }
+
+    throw new MagsinError(
+        409,
+        "subscription_missing",
+        "برای حساب شما اشتراکی ثبت نشده است. با پشتیبانی تماس بگیرید."
+    );
 }
 
 /** GET /api/magsin/me */
@@ -99,7 +134,7 @@ function handleMe(e) {
     try {
         var record = currentUser(e);
         requireActive(record);
-        var subUrl = subscriptionUrl(record);
+        var subUrl = subscriptionUrl(e, record);
         var info = $pg.getSubscriptionInfo(subUrl);
 
         noStore(e);
@@ -132,7 +167,7 @@ function handleConfigs(e) {
     try {
         var record = currentUser(e);
         requireActive(record);
-        var subUrl = subscriptionUrl(record);
+        var subUrl = subscriptionUrl(e, record);
 
         // Don't hand out configs for a dead subscription, but still answer with
         // the reason so the app can show a proper screen.
