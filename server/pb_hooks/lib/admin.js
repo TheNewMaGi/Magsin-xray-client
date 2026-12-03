@@ -48,7 +48,14 @@ function noStore(e) {
 function fail(e, err) {
     noStore(e);
     if ($errors.isMagsinError(err)) {
-        return e.json(err.status, { error: err.code, message: err.message });
+        // Superuser-only routes: the transport detail is what tells an operator
+        // why the panel is unreachable (DNS vs refused vs timeout).
+        if (err.detail) console.error("magsin-admin: " + err.code + " - " + err.detail);
+        return e.json(err.status, {
+            error: err.code,
+            message: err.message,
+            detail: err.detail || "",
+        });
     }
     console.error("magsin-admin: " + (err && err.message ? err.message : String(err)));
     return e.json(500, {

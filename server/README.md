@@ -270,3 +270,36 @@ the statistics endpoint against the user list, then deletes everything again.
 > group-based, inbound-based and minimal payloads in order and reports which
 > one the panel rejected, so a version mismatch shows up as a clear message
 > instead of a silent failure.
+
+## Troubleshooting `504 panel_unreachable`
+
+The container — not the host — must be able to reach `PG_BASE_URL`. Every failed
+call is logged with the transport reason:
+
+```bash
+docker logs --tail 50 magsin-pocketbase | grep 'panel fetch failed'
+# e.g. magsin: panel fetch failed https://w2.awdns.ir:2083/sub/TOKEN/info: dial tcp ...: i/o timeout
+```
+
+Read the reason before changing anything:
+
+| Reason in the log | Cause | Fix |
+| --- | --- | --- |
+| `no such host` / `server misbehaving` | container DNS cannot resolve the panel | pin it: `extra_hosts: ["w2.awdns.ir:91.228.23.25"]` on the `pocketbase` service, or set `dns: [1.1.1.1]` |
+| `connection refused` | nothing listens on that port for the container (panel bound to `127.0.0.1`, or published to loopback only) | publish the panel on `0.0.0.0` (or reach it over the panel's docker network by service name) |
+| `i/o timeout` | packets dropped (firewall/DDoS rules blocking the docker bridge, or a hairpin-NAT miss when the panel is on this same host) | allow the docker bridge subnet to the panel port, or point `PG_BASE_URL` at an address the container can reach |
+| `x509:` / `tls:` | certificate not trusted inside the container | `apk add ca-certificates` is already in the image; check the panel's certificate chain for hostname mismatch |
+
+Probe both sides from the server to tell host from container apart:
+
+```bash
+# 1) host: proves the panel itself is up
+curl -s -o /dev/null -w 'host %{http_code}\n' --max-time 5 https://w2.awdns.ir:2083/api/system
+
+# 2) inside the app container: this is the path that returns 504
+docker exec magsin-pocketbase curl -s -o /dev/null -w 'container %{http_code}\n' --max-time 5 https://w2.awdns.ir:2083/api/system
+```
+
+If (1) answers `401` and (2) fails, the panel is healthy and only the container's
+route/DNS to it is broken — fix that, then `docker compose up -d` (no rebuild
+needed for `.env` changes).

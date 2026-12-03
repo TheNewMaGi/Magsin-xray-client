@@ -85,20 +85,26 @@ function request(method, path, options) {
         body = JSON.stringify(options.json);
     }
 
+    var url = $config.pgBaseUrl().replace(/\/+$/, "") + path;
     var res;
     try {
         res = $http.send({
-            url: $config.pgBaseUrl().replace(/\/+$/, "") + path,
+            url: url,
             method: method,
             headers: headers,
             body: body,
             timeout: $config.pgTimeoutMs(),
         });
     } catch (err) {
-        throw panelError(
+        // Keep the transport detail on the server: "dial tcp ... i/o timeout"
+        // and "no such host" need completely different fixes.
+        var reason = err && err.message ? err.message : String(err);
+        console.error("magsin: panel request failed " + method + " " + url + ": " + reason);
+        throw new MagsinError(
             504,
             "panel_unreachable",
-            "پنل مدیریت در دسترس نیست. اتصال سرور به پنل را بررسی کنید."
+            "پنل مدیریت در دسترس نیست. اتصال سرور به پنل را بررسی کنید.",
+            reason
         );
     }
 

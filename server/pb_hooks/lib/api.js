@@ -48,7 +48,14 @@ function fail(e, err) {
         // a trace in `docker logs`, otherwise the app's blank screen is the
         // only symptom the operator ever sees.
         console.error(
-            "magsin: " + err.status + " " + err.code + " (" + (e.auth ? e.auth.id : "anon") + ")"
+            "magsin: " +
+                err.status +
+                " " +
+                err.code +
+                " (" +
+                (e.auth ? e.auth.id : "anon") +
+                ")" +
+                (err.detail ? " - " + err.detail : "")
         );
         return e.json(err.status, { error: err.code, message: err.message });
     }

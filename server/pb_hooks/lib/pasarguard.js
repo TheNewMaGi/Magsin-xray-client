@@ -106,14 +106,20 @@ function fetchPanel(url) {
             },
         });
     } catch (err) {
+        // The app only sees a clean 504, so the real reason (DNS lookup,
+        // connection refused, TLS, timeout) has to go to the server log here.
+        var reason = err && err.message ? err.message : String(err);
+        console.error("magsin: panel fetch failed " + url + ": " + reason);
         throw new MagsinError(
             504,
             "panel_unreachable",
-            "سرویس اشتراک در دسترس نیست. لطفاً بعداً تلاش کنید."
+            "سرویس اشتراک در دسترس نیست. لطفاً بعداً تلاش کنید.",
+            reason
         );
     }
 
     var status = res.statusCode || 0;
+    if (status < 0) status = 0;
 
     if (status === 401 || status === 403) {
         throw new MagsinError(
