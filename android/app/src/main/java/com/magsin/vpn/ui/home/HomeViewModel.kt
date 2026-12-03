@@ -30,6 +30,9 @@ class HomeViewModel @Inject constructor(
     val traffic = vpnManager.traffic
     val lastError: StateFlow<VpnFailure?> = vpnManager.lastError
 
+    /** Why the subscription could not be loaded, so Home never looks empty. */
+    val subscriptionError = subscriptionRepository.lastError
+
     /**
      * The server the big button will connect to: the automatic best-ping
      * choice, or the one the user picked on the Servers screen.

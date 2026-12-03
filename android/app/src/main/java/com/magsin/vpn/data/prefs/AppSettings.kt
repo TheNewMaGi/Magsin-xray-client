@@ -142,6 +142,22 @@ class AppSettings @Inject constructor(
         prefs.edit { putStringSet(KEY_SPLIT_PACKAGES, packages) }
     }
 
+    /**
+     * Remembers that a UI-development build seeded the demo profile and
+     * servers into the cache, so a later real build can drop them instead of
+     * showing the demo account as the logged-in user.
+     */
+    fun markFakeDataSeeded() {
+        prefs.edit { putBoolean(KEY_FAKE_SEEDED, true) }
+    }
+
+    /** True once, when demo rows from an earlier build are still cached. */
+    fun consumeFakeDataMarker(): Boolean {
+        if (!prefs.getBoolean(KEY_FAKE_SEEDED, false)) return false
+        prefs.edit { remove(KEY_FAKE_SEEDED) }
+        return true
+    }
+
     private companion object {
         const val KEY_SELECTED = "selected_server_id"
         const val KEY_AUTO = "auto_select"
@@ -154,5 +170,6 @@ class AppSettings @Inject constructor(
         const val KEY_AUTO_RECONNECT = "auto_reconnect"
         const val KEY_KILL_SWITCH = "kill_switch"
         const val KEY_LANGUAGE = "app_language"
+        const val KEY_FAKE_SEEDED = "fake_data_seeded"
     }
 }

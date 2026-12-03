@@ -11,10 +11,14 @@ import com.magsin.vpn.data.remote.dto.ConfigDto
 import com.magsin.vpn.data.remote.dto.MeResponse
 import com.magsin.vpn.data.fake.FakeData
 import com.magsin.vpn.data.prefs.AppSettings
+import com.magsin.vpn.domain.model.MagsinError
 import com.magsin.vpn.domain.model.ServerConfig
 import com.magsin.vpn.domain.model.Subscription
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -40,6 +44,14 @@ class SubscriptionRepository @Inject constructor(
         serverDao.observeAll().map { list -> list.map { it.toDomain() } }
 
     /**
+     * Why the last refresh failed, if it did. The UI shows this instead of
+     * silently painting an empty Home screen (a 409 "no subscription" or a
+     * panel outage used to look exactly like a brand-new account).
+     */
+    private val _lastError = MutableStateFlow<MagsinError?>(null)
+    val lastError: StateFlow<MagsinError?> = _lastError.asStateFlow()
+
+    /**
      * Fetches /me and /configs. A dead subscription still yields a successful
      * refresh: the status is cached so the UI can explain why connecting is
      * blocked, while the previously cached servers are kept.
@@ -47,16 +59,20 @@ class SubscriptionRepository @Inject constructor(
     suspend fun refresh(): Result<Unit> = withContext(Dispatchers.IO) {
         if (BuildFlags.useFakeData) {
             seedFakeDataIfEmpty()
+            _lastError.value = null
             return@withContext Result.success(Unit)
         }
 
         val me = try {
             api.me()
         } catch (t: Throwable) {
-            return@withContext Result.failure(ApiErrors.map(t))
+            val error = ApiErrors.map(t)
+            _lastError.value = error
+            return@withContext Result.failure(error)
         }
 
         cacheSubscription(me)
+        _lastError.value = null
 
         if (!me.canConnect) {
             // Nothing more to fetch: /configs would (correctly) refuse.
@@ -72,8 +88,10 @@ class SubscriptionRepository @Inject constructor(
             val error = ApiErrors.map(t)
             return@withContext if (error.httpStatus == 403) {
                 // Subscription died between the two calls.
+                _lastError.value = null
                 Result.success(Unit)
             } else {
+                _lastError.value = error
                 Result.failure(error)
             }
         }
@@ -88,6 +106,7 @@ class SubscriptionRepository @Inject constructor(
     suspend fun selectServer(id: String?) = appSettings.selectServer(id)
 
     suspend fun clearLocal(): Unit = withContext(Dispatchers.IO) {
+        _lastError.value = null
         serverDao.clear()
         subscriptionDao.clear()
         appSettings.clearSelection()
@@ -103,6 +122,8 @@ class SubscriptionRepository @Inject constructor(
         if (serverDao.count() == 0) {
             serverDao.replaceAll(FakeData.servers())
         }
+        // Flagged so a real build clears these rows instead of showing them.
+        appSettings.markFakeDataSeeded()
     }
 
     private suspend fun cacheSubscription(me: MeResponse) {

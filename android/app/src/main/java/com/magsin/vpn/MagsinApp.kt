@@ -1,6 +1,7 @@
 package com.magsin.vpn
 
 import android.app.Application
+import com.magsin.vpn.data.prefs.AppSettings
 import com.magsin.vpn.data.repo.BuildFlags
 import com.magsin.vpn.data.repo.SubscriptionRepository
 import dagger.hilt.android.HiltAndroidApp
@@ -16,14 +17,21 @@ class MagsinApp : Application() {
     @Inject
     lateinit var subscriptionRepository: SubscriptionRepository
 
+    @Inject
+    lateinit var appSettings: AppSettings
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
-        // Avoid touching the database at all on a real build: this used to run
-        // two queries on every cold start for nothing.
         if (BuildFlags.useFakeData) {
             appScope.launch { subscriptionRepository.seedFakeDataIfEmpty() }
+        } else if (appSettings.consumeFakeDataMarker()) {
+            // The same app id may have run a UI-development build, which seeded
+            // the demo profile and servers into this database. Drop them, or the
+            // demo account would still be shown as the real one until a refresh
+            // succeeds.
+            appScope.launch { subscriptionRepository.clearLocal() }
         }
     }
 }

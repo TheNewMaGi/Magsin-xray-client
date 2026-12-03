@@ -137,6 +137,14 @@ class MagsinStrings(val language: AppLanguage) {
     }
     val active = if (fa) "فعال" else "Active"
     val refreshSubscription = if (fa) "به‌روزرسانی اشتراک" else "Refresh subscription"
+    val retry = if (fa) "تلاش دوباره" else "Try again"
+
+    /** Shown on Home when the subscription itself could not be loaded. */
+    val subscriptionLoadFailed = if (fa) {
+        "اطلاعات اشتراک شما بارگذاری نشد."
+    } else {
+        "Your subscription could not be loaded."
+    }
 
     // --- account ----------------------------------------------------------
     val accountTitle = if (fa) "حساب" else "Account"

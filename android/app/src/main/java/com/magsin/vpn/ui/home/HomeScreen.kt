@@ -21,6 +21,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -42,6 +43,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -103,6 +105,7 @@ fun HomeScreen(
     val server by viewModel.currentServer.collectAsStateWithLifecycle()
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val lastError by viewModel.lastError.collectAsStateWithLifecycle()
+    val subscriptionError by viewModel.subscriptionError.collectAsStateWithLifecycle()
 
     var permissionDenied by remember { mutableStateOf(false) }
     var pendingServer by remember { mutableStateOf<ServerConfig?>(null) }
@@ -173,6 +176,13 @@ fun HomeScreen(
                 )
             }
             StatusPill(state = connectionState)
+        }
+
+        // A failed /me used to leave Home silently empty: say what went wrong
+        // and let the user retry from here.
+        subscriptionError?.let { error ->
+            Spacer(Modifier.height(14.dp))
+            SubscriptionErrorCard(message = error.message, onRetry = viewModel::refresh)
         }
 
         // --- hero ---------------------------------------------------------
@@ -489,6 +499,44 @@ private fun ConnectedTimer(state: ConnectionState) {
  * Totals for the current connection. The live per-second rates stay in the
  * ongoing notification; here the cumulative numbers are more useful.
  */
+/** Explains why the subscription is empty and offers a retry. */
+@Composable
+private fun SubscriptionErrorCard(message: String, onRetry: () -> Unit) {
+    val s = strings
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MagsinDanger.copy(alpha = 0.10f))
+            .border(1.dp, MagsinDanger.copy(alpha = 0.26f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 15.dp, vertical = 12.dp),
+    ) {
+        Text(
+            text = s.subscriptionLoadFailed,
+            color = MagsinDanger,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = message,
+            color = MagsinDanger,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(2.dp))
+        TextButton(
+            onClick = onRetry,
+            contentPadding = PaddingValues(0.dp),
+        ) {
+            Text(
+                text = s.retry,
+                color = MagsinDanger,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
 @Composable
 private fun SessionTrafficCard(traffic: StateFlow<TrafficSnapshot>) {
     val s = strings
