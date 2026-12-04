@@ -124,6 +124,72 @@ class ShareLinkTest {
     }
 
     @Test
+    fun `unknown transport is rejected instead of being guessed as tcp`() {
+        assertNull(ShareLink.parse("vless://u@example.com:443?type=made-up&security=tls"))
+        assertNull(ShareLink.parse("vmess://" + b64("{\"add\":\"a.example.com\",\"port\":443,\"net\":\"made-up\"}")))
+    }
+
+    @Test
+    fun `h2 and kcp keep their own transports`() {
+        assertEquals(
+            "h2",
+            ShareLink.parse("vless://u@h.example.com:443?type=h2&security=tls&path=%2Fx")?.transport,
+        )
+
+        val kcp = requireNotNull(
+            ShareLink.parse("vless://u@h.example.com:443?type=kcp&security=none&headerType=wechat-video&seed=abc"),
+        )
+        assertEquals("kcp", kcp.transport)
+        assertEquals("wechat-video", kcp.headerType)
+        assertEquals("abc", kcp.seed)
+    }
+
+    @Test
+    fun `alpn and allow insecure are read from the link`() {
+        val profile = requireNotNull(
+            ShareLink.parse(
+                "vless://u@h.example.com:443?type=ws&security=tls&path=%2Fw&host=cdn.example.com" +
+                    "&alpn=h2%2Chttp%2F1.1&allowInsecure=1",
+            ),
+        )
+
+        assertEquals("h2,http/1.1", profile.alpn)
+        assertTrue(profile.allowInsecure)
+    }
+
+    @Test
+    fun `vmess scy is kept`() {
+        val json = """{"add":"a.example.com","port":443,"id":"uuid-1","net":"ws","tls":"tls","path":"/v","scy":"aes-128-gcm"}"""
+
+        val profile = requireNotNull(ShareLink.parse("vmess://" + b64(json)))
+
+        assertEquals("aes-128-gcm", profile.vmessSecurity)
+    }
+
+    @Test
+    fun `legacy whole authority shadowsocks link is decoded`() {
+        val encoded = b64("aes-256-gcm:secret@ss.example.com:8388")
+
+        val profile = requireNotNull(ShareLink.parse("ss://$encoded#Legacy"))
+
+        assertEquals("aes-256-gcm", profile.method)
+        assertEquals("secret", profile.password)
+        assertEquals("ss.example.com", profile.address)
+        assertEquals(8388, profile.port)
+        assertEquals("Legacy", profile.remark)
+    }
+
+    @Test
+    fun `trojan explicit security none is not forced to tls`() {
+        val profile = requireNotNull(
+            ShareLink.parse("trojan://secret@tr.example.com:8443?type=ws&security=none&path=%2Ft"),
+        )
+
+        assertEquals("none", profile.security)
+        assertEquals("ws", profile.transport)
+    }
+
+    @Test
     fun `trojan defaults to tls and keeps the password`() {
         val link = "trojan://secret@tr.example.com:443?type=ws&path=%2Ft#Trojan"
 

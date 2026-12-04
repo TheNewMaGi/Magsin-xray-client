@@ -31,6 +31,18 @@ data class XrayProfile(
      * no traffic.
      */
     val headerType: String = "none",
+    /** TLS ALPN list as written in the link ("h2,http/1.1"); blank = core default. */
+    val alpn: String = "",
+    /** Links for servers with a self-signed certificate carry one of these. */
+    val allowInsecure: Boolean = false,
+    /** mKCP seed; blank means no seed. */
+    val seed: String = "",
+    /** gRPC "mode" (gun/multi) from the link. */
+    val grpcMode: String = "",
+    /** VMess `scy`; "auto" when the link does not pin one. */
+    val vmessSecurity: String = "auto",
+    /** Reality spider path (`spx`); defaults to "/". */
+    val spiderX: String = "/",
     val sni: String = "",
     val host: String = "",
     val path: String = "",
@@ -69,26 +81,35 @@ object ShareLink {
         val parts = split(link) ?: return null
         if (parts.host.isBlank() || parts.port <= 0) return null
         val params = parts.query
+        // A transport name we do not know must not be guessed as tcp: that
+        // builds a config the server cannot match, i.e. "connects, no traffic".
+        val transport = normalizeTransport(params.value("type", "net")) ?: return null
 
         return XrayProfile(
             protocol = "vless",
             address = parts.host,
             port = parts.port,
-            uuid = parts.userInfo,
-            flow = params["flow"].orEmpty(),
+            uuid = parts.userInfo.trim(),
+            flow = params.value("flow"),
             // "new version" links carry VLESS Encryption here; dropping it makes
             // the core refuse the outbound (vless without TLS or other encryption).
-            encryption = params["encryption"]?.takeIf { it.isNotBlank() } ?: "none",
-            transport = normalizeTransport(params["type"]),
-            security = normalizeSecurity(params["security"]),
-            headerType = normalizeHeaderType(params["headerType"]),
-            sni = params["sni"] ?: params["peer"].orEmpty(),
-            host = params["host"].orEmpty(),
-            path = params["path"].orEmpty(),
-            serviceName = params["serviceName"].orEmpty(),
-            publicKey = params["pbk"].orEmpty(),
-            shortId = params["sid"].orEmpty(),
-            fingerprint = params["fp"]?.takeIf { it.isNotBlank() } ?: "chrome",
+            encryption = params.value("encryption").ifBlank { "none" },
+            transport = transport,
+            security = normalizeSecurity(params.value("security", "tls")),
+            headerType = normalizeHeaderType(params.value("headerType", "obfs")),
+            sni = params.value("sni", "peer", "servername"),
+            host = params.value("host"),
+            path = params.value("path"),
+            // Panels put the gRPC service name in either field.
+            serviceName = params.value("serviceName", "path"),
+            publicKey = params.value("pbk", "publicKey"),
+            shortId = params.value("sid", "shortId"),
+            fingerprint = params.value("fp", "fingerprint").ifBlank { "chrome" },
+            alpn = params.value("alpn"),
+            allowInsecure = isTruthy(params.value("allowInsecure", "insecure", "skip-cert-verify")),
+            seed = params.value("seed"),
+            grpcMode = params.value("mode"),
+            spiderX = params.value("spx", "spiderX").ifBlank { "/" },
             remark = parts.fragment,
         )
     }
@@ -99,19 +120,32 @@ object ShareLink {
         val parts = split(link) ?: return null
         if (parts.host.isBlank() || parts.port <= 0) return null
         val params = parts.query
+        val transport = normalizeTransport(params.value("type", "net")) ?: return null
+        // Trojan is TLS by convention, but an explicit `security=none` link is
+        // a real (private) server; forcing TLS made it fail to handshake.
+        val securityParam = params.value("security", "tls")
 
         return XrayProfile(
             protocol = "trojan",
             address = parts.host,
             port = parts.port,
             password = parts.userInfo,
-            transport = normalizeTransport(params["type"]),
-            security = normalizeSecurity(params["security"], defaultTls = true),
-            sni = params["sni"] ?: params["peer"].orEmpty(),
-            host = params["host"].orEmpty(),
-            path = params["path"].orEmpty(),
-            serviceName = params["serviceName"].orEmpty(),
-            fingerprint = params["fp"]?.takeIf { it.isNotBlank() } ?: "chrome",
+            transport = transport,
+            security = normalizeSecurity(
+                securityParam,
+                defaultTls = securityParam.isBlank(),
+            ),
+            headerType = normalizeHeaderType(params.value("headerType", "obfs")),
+            sni = params.value("sni", "peer", "servername"),
+            host = params.value("host"),
+            path = params.value("path"),
+            serviceName = params.value("serviceName", "path"),
+            fingerprint = params.value("fp", "fingerprint").ifBlank { "chrome" },
+            alpn = params.value("alpn"),
+            allowInsecure = isTruthy(params.value("allowInsecure", "insecure", "skip-cert-verify")),
+            seed = params.value("seed"),
+            grpcMode = params.value("mode"),
+            spiderX = params.value("spx", "spiderX").ifBlank { "/" },
             remark = parts.fragment,
         )
     }
@@ -120,6 +154,22 @@ object ShareLink {
 
     private fun parseShadowsocks(link: String): XrayProfile? {
         // SIP002: ss://base64(method:password)@host:port  or  ss://method:password@host:port
+        //
+        // The legacy shape wraps the *whole* authority: ss://base64(m:pass@host:port).
+        // It has no plain "@", so split() cannot see the host and the config was
+        // silently dropped.
+        val body = link.substringAfter("://")
+        if (body.isNotEmpty() && !body.contains('@')) {
+            val encoded = body.substringBefore('#').trim()
+            if (!isBase64Token(encoded)) return null
+            val decoded = decodeBase64OrNull(encoded) ?: return null
+            if (!decoded.contains('@')) return null
+            val fragment = body.substringAfter('#', "")
+            return parseShadowsocks(
+                "ss://" + decoded + (if (fragment.isNotEmpty()) "#$fragment" else ""),
+            )
+        }
+
         val parts = split(link) ?: return null
         if (parts.host.isBlank() || parts.port <= 0) return null
 
@@ -154,34 +204,47 @@ object ShareLink {
 
     private fun parseVmess(link: String): XrayProfile? {
         val payload = link.substringAfter("://").trim()
-        val json = decodeBase64OrNull(payload) ?: return null
+        // Some panels prepend a UTF-8 BOM inside the payload, which survives
+        // base64 and makes JSONObject refuse the whole config.
+        val json = decodeBase64OrNull(payload)?.trimStart('\uFEFF', ' ', '\n', '\r')
+            ?: return null
 
         return runCatching {
             val obj = JSONObject(json)
-            val address = obj.optString("add")
-            val port = obj.optString("port").toIntOrNull()
-            if (address.isBlank() || port == null) return null
+            val address = obj.optString("add").trim()
+            val port = obj.optString("port").trim().toIntOrNull()
+            if (address.isBlank() || port == null || port <= 0) return null
+
+            // In the VMess v2 payload `type` is the TCP header obfuscation,
+            // not the transport (`net`). Panels ship tunnels as
+            // `net=tcp` + `type=http`, which needs tcpSettings.
+            val transport = normalizeTransport(obj.optString("net")) ?: return null
+            val tls = obj.optString("tls").trim().lowercase()
+            val scy = obj.optString("scy").trim().lowercase()
+            val path = obj.optString("path").trim()
+            val host = obj.optString("host").trim()
 
             XrayProfile(
                 protocol = "vmess",
                 address = address,
                 port = port,
-                uuid = obj.optString("id"),
-                alterId = obj.optString("aid").toIntOrNull() ?: 0,
-                transport = normalizeTransport(obj.optString("net")),
-                security = when (val tls = obj.optString("tls").lowercase()) {
+                uuid = obj.optString("id").trim(),
+                alterId = obj.optString("aid").trim().toIntOrNull() ?: 0,
+                transport = transport,
+                security = when (tls) {
                     "tls", "reality" -> tls
                     else -> "none"
                 },
-                // In the VMess v2 payload `type` is the TCP header obfuscation,
-                // not the transport (`net`). Panels ship tunnels as
-                // `net=tcp` + `type=http`, which needs tcpSettings.
                 headerType = normalizeHeaderType(obj.optString("type")),
-                sni = obj.optString("sni"),
-                host = obj.optString("host"),
-                path = obj.optString("path"),
-                serviceName = obj.optString("path"),
-                fingerprint = obj.optString("fp").ifBlank { "chrome" },
+                sni = obj.optString("sni").trim(),
+                host = host,
+                path = path,
+                serviceName = path,
+                alpn = obj.optString("alpn").trim(),
+                allowInsecure = isTruthy(obj.optString("allowInsecure")),
+                seed = obj.optString("seed").trim(),
+                vmessSecurity = if (scy in VMESS_SECURITIES) scy else "auto",
+                fingerprint = obj.optString("fp").trim().ifBlank { "chrome" },
                 remark = obj.optString("ps"),
             )
         }.getOrNull()
@@ -263,21 +326,55 @@ object ShareLink {
             if (pair.isEmpty()) continue
             val index = pair.indexOf('=')
             if (index <= 0) continue
-            val key = decodeComponent(pair.substring(0, index))
-            result[key] = decodeComponent(pair.substring(index + 1))
+            // Query names are lower-cased: panels are inconsistent about the
+            // case of `sni`/`host`/`type` and every lookup expects lower case.
+            val key = decodeComponent(pair.substring(0, index)).lowercase()
+            result[key] = decodeComponent(pair.substring(index + 1)).trim()
         }
         return result
     }
 
-    private fun normalizeTransport(value: String?): String = when (value?.lowercase()) {
+    /** First non-blank value among the given (lower-case) query names. */
+    private fun Map<String, String>.value(vararg keys: String): String {
+        for (key in keys) {
+            val found = this[key.lowercase()]
+            if (!found.isNullOrBlank()) return found.trim()
+        }
+        return ""
+    }
+
+    private fun isTruthy(value: String?): Boolean = when (value?.trim()?.lowercase()) {
+        "1", "true", "yes", "on" -> true
+        else -> false
+    }
+
+    /** True when the text could be a padded or URL-safe base64 blob. */
+    private fun isBase64Token(value: String): Boolean {
+        if (value.isEmpty()) return false
+        return value.all { it in B64 || it == '=' || it == '-' || it == '_' }
+    }
+
+    /**
+     * Maps the link's transport name onto the core's network name.
+     *
+     * Returns null for a name we do not implement: falling back to tcp there
+     * produced a tunnel that connected and then carried nothing, which is far
+     * harder to diagnose than a plain "unsupported config" error.
+     */
+    private fun normalizeTransport(value: String?): String? = when (value?.trim()?.lowercase()) {
+        null, "" -> "tcp"
+        "tcp", "raw" -> "tcp"
         "ws", "websocket" -> "ws"
         "grpc", "gun" -> "grpc"
         "httpupgrade" -> "httpupgrade"
         "xhttp", "splithttp" -> "xhttp"
-        "h2", "http" -> "http"
+        // h2 is HTTP/2 framing; "http" is HTTP/1.1 obfuscation over TCP. The
+        // core treats them as different networks.
+        "h2" -> "h2"
+        "http" -> "http"
         "kcp", "mkcp" -> "kcp"
         "quic" -> "quic"
-        else -> "tcp"
+        else -> null
     }
 
     /** True when the config has something other than bare VLESS on the wire. */
@@ -287,17 +384,21 @@ object ShareLink {
         else -> true
     }
 
-    private fun normalizeHeaderType(value: String?): String = when (value?.lowercase()) {
-        "http" -> "http"
-        "srtp" -> "srtp"
-        else -> "none"
+    /**
+     * Header obfuscation names the core accepts: `http` for a TCP header and
+     * the mKCP/QUIC header kinds. Anything else means "no obfuscation".
+     */
+    private fun normalizeHeaderType(value: String?): String {
+        val type = value?.trim()?.lowercase().orEmpty()
+        return if (type in HEADER_TYPES) type else "none"
     }
 
     private fun normalizeSecurity(value: String?, defaultTls: Boolean = false): String =
-        when (value?.lowercase()) {
+        when (value?.trim()?.lowercase()) {
             "reality" -> "reality"
             "tls", "xtls" -> "tls"
-            "none", "" -> if (defaultTls) "tls" else "none"
+            "1", "true" -> "tls"
+            "none", "0", "false" -> "none"
             else -> if (defaultTls) "tls" else "none"
         }
 
@@ -324,6 +425,15 @@ object ShareLink {
             String(decodeBase64(padded), Charsets.UTF_8).trim()
         }.getOrNull()
     }
+
+    private val HEADER_TYPES = setOf(
+        "none", "http", "srtp", "utp", "dtls", "wireguard", "wechat-video",
+    )
+
+    /** VMess encryption values (`scy`); anything else means "auto". */
+    private val VMESS_SECURITIES = setOf(
+        "auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero",
+    )
 
     private val B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".toCharArray()
 

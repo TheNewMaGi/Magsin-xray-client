@@ -16,6 +16,11 @@ class XrayConfigBuilderTest {
         transport: String = "tcp",
         security: String = "tls",
         headerType: String = "none",
+        alpn: String = "",
+        allowInsecure: Boolean = false,
+        seed: String = "",
+        vmessSecurity: String = "auto",
+        spiderX: String = "/",
     ) = XrayProfile(
         protocol = protocol,
         address = "example.com",
@@ -28,6 +33,11 @@ class XrayConfigBuilderTest {
         transport = transport,
         security = security,
         headerType = headerType,
+        alpn = alpn,
+        allowInsecure = allowInsecure,
+        seed = seed,
+        vmessSecurity = vmessSecurity,
+        spiderX = spiderX,
         sni = "cdn.example.com",
         host = "cdn.example.com",
         path = "/path",
@@ -110,6 +120,67 @@ class XrayConfigBuilderTest {
             "cdn.example.com",
             request.getJSONObject("headers").getJSONArray("Host").getString(0),
         )
+    }
+
+    @Test
+    fun `h2 keeps its own network`() {
+        val stream = outbound(XrayConfigBuilder.build(profile(transport = "h2")))
+            .getJSONObject("streamSettings")
+
+        assertEquals("h2", stream.getString("network"))
+        assertEquals("/path", stream.getJSONObject("httpSettings").getString("path"))
+    }
+
+    @Test
+    fun `kcp carries its header type and seed`() {
+        val stream = outbound(
+            XrayConfigBuilder.build(
+                profile(transport = "kcp", security = "none", headerType = "wechat-video", seed = "abc"),
+            ),
+        ).getJSONObject("streamSettings")
+
+        assertEquals("kcp", stream.getString("network"))
+        val kcp = stream.getJSONObject("kcpSettings")
+        assertEquals("wechat-video", kcp.getJSONObject("header").getString("type"))
+        assertEquals("abc", kcp.getString("seed"))
+    }
+
+    @Test
+    fun `tls carries alpn and allow insecure`() {
+        val tls = outbound(
+            XrayConfigBuilder.build(profile(alpn = "h2,http/1.1", allowInsecure = true)),
+        ).getJSONObject("streamSettings").getJSONObject("tlsSettings")
+
+        assertEquals(2, tls.getJSONArray("alpn").length())
+        assertEquals("h2", tls.getJSONArray("alpn").getString(0))
+        assertTrue(tls.getBoolean("allowInsecure"))
+    }
+
+    @Test
+    fun `reality spider path comes from the link`() {
+        val reality = outbound(
+            XrayConfigBuilder.build(profile(security = "reality", spiderX = "/sp")),
+        ).getJSONObject("streamSettings").getJSONObject("realitySettings")
+
+        assertEquals("/sp", reality.getString("spiderX"))
+    }
+
+    @Test
+    fun `flow is dropped when there is no tls`() {
+        val config = XrayConfigBuilder.build(
+            profile(flow = "xtls-rprx-vision", security = "none"),
+        )
+
+        assertFalse(user(config).has("flow"))
+    }
+
+    @Test
+    fun `vmess security comes from the link`() {
+        val config = XrayConfigBuilder.build(
+            profile(protocol = "vmess", vmessSecurity = "aes-128-gcm"),
+        )
+
+        assertEquals("aes-128-gcm", user(config).getString("security"))
     }
 
     @Test

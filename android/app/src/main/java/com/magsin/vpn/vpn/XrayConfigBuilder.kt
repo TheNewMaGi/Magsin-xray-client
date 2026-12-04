@@ -86,8 +86,14 @@ object XrayConfigBuilder {
                     // (mlkem768x25519plus...) live here, and "none" is only
                     // valid for TLS/Reality or private peers.
                     .put("encryption", profile.encryption.ifBlank { "none" })
-                // VLESS Encryption and flow (XTLS Vision) are mutually exclusive.
-                if (profile.flow.isNotBlank() && profile.encryption.equals("none", true)) {
+                // VLESS Encryption and flow (XTLS Vision) are mutually
+                // exclusive, and Vision only exists inside TLS/Reality - the
+                // core refuses the config when flow is set on bare TCP.
+                if (
+                    profile.flow.isNotBlank() &&
+                    profile.encryption.equals("none", true) &&
+                    profile.security != "none"
+                ) {
                     user.put("flow", profile.flow)
                 }
 
@@ -121,7 +127,12 @@ object XrayConfigBuilder {
                                         JSONObject()
                                             .put("id", profile.uuid)
                                             .put("alterId", profile.alterId)
-                                            .put("security", "auto"),
+                                            // `scy` from the link; auto negotiates
+                                            // when the panel does not pin one.
+                                            .put(
+                                                "security",
+                                                profile.vmessSecurity.ifBlank { "auto" },
+                                            ),
                                     ),
                                 ),
                         ),
@@ -207,7 +218,17 @@ object XrayConfigBuilder {
                 JSONObject().apply {
                     put("serverName", profile.sni.ifBlank { profile.host })
                     put("fingerprint", profile.fingerprint)
-                    put("allowInsecure", false)
+                    put("allowInsecure", profile.allowInsecure)
+                    if (profile.alpn.isNotBlank()) {
+                        put(
+                            "alpn",
+                            JSONArray(
+                                profile.alpn.split(',')
+                                    .map { it.trim() }
+                                    .filter { it.isNotEmpty() },
+                            ),
+                        )
+                    }
                 },
             )
 
@@ -221,7 +242,7 @@ object XrayConfigBuilder {
                     put("fingerprint", profile.fingerprint)
                     put("publicKey", profile.publicKey)
                     put("shortId", profile.shortId)
-                    put("spiderX", "/")
+                    put("spiderX", profile.spiderX.ifBlank { "/" })
                 },
             )
 
@@ -249,10 +270,40 @@ object XrayConfigBuilder {
 
             "grpc" -> stream.put(
                 "grpcSettings",
-                JSONObject().put(
-                    "serviceName",
-                    profile.serviceName.ifBlank { profile.path },
-                ),
+                JSONObject().apply {
+                    put("serviceName", profile.serviceName.ifBlank { profile.path })
+                    // gRPC multi mode multiplexes several streams over one
+                    // HTTP/2 connection; the server must have it enabled too.
+                    if (profile.grpcMode.contains("multi", ignoreCase = true)) {
+                        put("multiMode", true)
+                    }
+                },
+            )
+
+            "kcp" -> stream.put(
+                "kcpSettings",
+                JSONObject().apply {
+                    put("mtu", 1350)
+                    put("tti", 50)
+                    put("uplinkCapacity", 5)
+                    put("downlinkCapacity", 20)
+                    put("congestion", false)
+                    put("readBufferSize", 2)
+                    put("writeBufferSize", 2)
+                    // mKCP obfuscation ("wechat-video", "dtls", ...) is part
+                    // of the transport; a mismatch makes the stream unreadable.
+                    put("header", JSONObject().put("type", profile.headerType))
+                    if (profile.seed.isNotBlank()) put("seed", profile.seed)
+                },
+            )
+
+            "quic" -> stream.put(
+                "quicSettings",
+                JSONObject().apply {
+                    put("security", "none")
+                    put("key", "")
+                    put("header", JSONObject().put("type", profile.headerType))
+                },
             )
 
             "xhttp" -> stream.put(
@@ -271,7 +322,9 @@ object XrayConfigBuilder {
                 },
             )
 
-            "http" -> stream.put(
+            // HTTP/1.1 obfuscation and HTTP/2 share the settings object but are
+            // different networks; mixing them up breaks the handshake.
+            "http", "h2" -> stream.put(
                 "httpSettings",
                 JSONObject().apply {
                     put("path", profile.path.ifBlank { "/" })
