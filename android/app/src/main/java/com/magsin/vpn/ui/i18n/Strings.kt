@@ -137,6 +137,10 @@ class MagsinStrings(val language: AppLanguage) {
     }
     val active = if (fa) "فعال" else "Active"
     val refreshSubscription = if (fa) "به‌روزرسانی اشتراک" else "Refresh subscription"
+
+    /** Re-measures every server's latency without downloading the subscription. */
+    val repingServers = if (fa) "پینگ مجدد سرورها" else "Re-check ping"
+    val repingInProgress = if (fa) "در حال اندازه‌گیری پینگ…" else "Measuring ping…"
     val retry = if (fa) "تلاش دوباره" else "Try again"
 
     /** Shown on Home when the subscription itself could not be loaded. */

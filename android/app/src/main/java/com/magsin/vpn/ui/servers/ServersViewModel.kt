@@ -129,9 +129,11 @@ class ServersViewModel @Inject constructor(
     private companion object {
         /**
          * Each probe builds a temporary core instance, so keep the number of
-         * concurrent probes small (memory + radio) but not one-by-one.
+         * concurrent probes bounded (memory + radio). Too low and a normal
+         * 4-6 config subscription takes several rounds to finish, which is what
+         * made the list feel slow.
          */
-        const val PROBE_CONCURRENCY = 2
+        const val PROBE_CONCURRENCY = 4
 
         /** Re-opening the tab within this window reuses the last results. */
         const val MEASURE_TTL_MS = 120_000L

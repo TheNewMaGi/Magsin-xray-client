@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -133,6 +134,16 @@ fun ServersScreen(
 
         Spacer(Modifier.height(12.dp))
 
+        // Latency only: re-probes the servers already loaded, without
+        // downloading the subscription again.
+        RepingRow(
+            measuring = state.measuring,
+            enabled = state.servers.isNotEmpty() && !state.refreshing,
+            onClick = viewModel::measureLatencies,
+        )
+
+        Spacer(Modifier.height(10.dp))
+
         MagsinPrimaryButton(
             text = s.refreshSubscription,
             onClick = viewModel::refresh,
@@ -144,6 +155,47 @@ fun ServersScreen(
 }
 
 private val RowShape = RoundedCornerShape(20.dp)
+
+/** Secondary action: measure the ping again, keeping the current configs. */
+@Composable
+private fun RepingRow(measuring: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    val s = strings
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RowShape)
+            .background(MagsinSurface)
+            .border(1.dp, MagsinBorder, RowShape)
+            .clickable(enabled = enabled && !measuring, onClick = onClick)
+            .padding(vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        if (measuring) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(16.dp),
+                color = MagsinAccentSecondary,
+                strokeWidth = 2.dp,
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Filled.Refresh,
+                contentDescription = null,
+                tint = if (enabled) MagsinAccentSecondary else MagsinTextSecondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+
+        Spacer(Modifier.size(10.dp))
+
+        Text(
+            text = if (measuring) s.repingInProgress else s.repingServers,
+            color = if (enabled) MagsinText else MagsinTextSecondary,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Medium,
+        )
+    }
+}
 
 /**
  * Selected rows get a soft accent wash plus an accent border, so the active
