@@ -288,6 +288,19 @@ URL itself (`/sub/TOKEN`, whose `Subscription-Userinfo` header carries the
 quota) and to the bare subscription body for the configs, so a panel that does
 not mount `/info`, `/links` or `/raw` still works.
 
+A `502` whose body is a Cloudflare page (`/cdn-cgi/assets/...`) is **not** the
+panel: the subscription link stored on the user points at a proxied hostname
+that cannot reach its origin. The same path on the panel's own origin
+(`PG_BASE_URL`, e.g. `:2083`) answers correctly, so it is tried automatically:
+
+```
+magsin: panel answered via https://w2.awdns.ir:2083 instead of https://w2.awdns.ir
+```
+
+That is the normal, recovered case — the app loads. The failed origin may also
+be dropped from the panel's settings, or `PG_BASE_URL` pointed at the direct
+origin, but no change is required for Magsin to work.
+
 All panel calls go through `pb_hooks/lib/panelhttp.js`, which
 
 - sends `timeout` in **seconds** (`$http.send` ignores milliseconds, so the old

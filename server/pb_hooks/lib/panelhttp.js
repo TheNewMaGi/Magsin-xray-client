@@ -17,6 +17,13 @@
  *     reached, the same request is retried against PG_BASE_URL, the operator's
  *     PG_BASE_URL_FALLBACK list and the Docker host gateway, and whichever
  *     origin answers is reused for the next few minutes.
+ *
+ *  3. A panel advertises its subscription link on whatever host it is
+ *     configured with, and that host is often NOT the panel: a Cloudflare
+ *     fronted name answers `502` with an HTML error page while the same path
+ *     on the panel's own port (`PG_BASE_URL`, e.g. `:2083`) returns the real
+ *     payload. A failed status therefore also moves on to the next origin
+ *     instead of ending the request.
  */
 
 var $config = require(__hooks + "/lib/config.js");
@@ -28,7 +35,8 @@ var MagsinError = $errors.MagsinError;
 var DOCKER_HOST = "host.docker.internal";
 var WORKING_TTL_MS = 5 * 60 * 1000;
 
-var WORKING = { origin: "", at: 0 };
+/** Requested authority (lowercase) -> { origin, at } that last answered. */
+var WORKING = {};
 
 /** Splits "https://host:2083/sub/x?y" into scheme / authority / the rest. */
 function splitUrl(url) {
@@ -88,9 +96,11 @@ function candidates(url) {
         return list;
     }
 
-    // 1. The origin that answered last time: no re-probing of a broken origin.
-    if (WORKING.origin && Date.now() - WORKING.at < WORKING_TTL_MS) {
-        push(withOrigin(url, WORKING.origin));
+    // 1. The origin that answered last time for this authority: no re-probing
+    //    of an origin already known to be unsuitable.
+    var cached = WORKING[String(parts.authority).toLowerCase()];
+    if (cached && Date.now() - cached.at < WORKING_TTL_MS) {
+        push(withOrigin(url, cached.origin));
     }
 
     // 2. Exactly what the caller asked for.
@@ -121,11 +131,16 @@ function candidates(url) {
     return list;
 }
 
-function remember(url) {
-    var origin = originOf(url);
-    if (!origin) return;
-    WORKING.origin = origin;
-    WORKING.at = Date.now();
+function remember(requestUrl, origin) {
+    var parts = splitUrl(requestUrl);
+    if (!parts || !origin) return;
+    WORKING[String(parts.authority).toLowerCase()] = { origin: origin, at: Date.now() };
+}
+
+/** 4xx ("this route does not exist here") is more informative than 5xx. */
+function statusScore(res) {
+    var status = (res && res.statusCode) || 0;
+    return status >= 400 && status < 500 ? 2 : 1;
 }
 
 /**
@@ -142,6 +157,8 @@ function send(url, options) {
     var list = candidates(url);
     var failures = [];
     var askedOrigin = originOf(url);
+    // Best non-2xx answer, returned when no origin answers successfully.
+    var fallbackResponse = null;
 
     for (var i = 0; i < list.length; i++) {
         var config = {};
@@ -157,24 +174,52 @@ function send(url, options) {
                 ? $config.pgTimeoutSeconds()
                 : Math.min($config.pgTimeoutSeconds(), 3);
 
+        var res;
         try {
-            var res = $http.send(config);
-            remember(list[i]);
-            if (originOf(list[i]) !== askedOrigin) {
-                console.error(
-                    "magsin: panel answered via " +
-                        originOf(list[i]) +
-                        " (configured origin " +
-                        askedOrigin +
-                        " is unreachable from the container)"
-                );
-            }
-            return res;
+            res = $http.send(config);
         } catch (err) {
             var reason = err && err.message ? err.message : String(err);
             failures.push(list[i] + " -> " + reason);
             console.error("magsin: panel fetch failed " + list[i] + ": " + reason);
+            continue;
         }
+
+        var status = res.statusCode || 0;
+        if (status < 0) status = 0;
+
+        // Authoritative answers: every origin would say the same, so stop here.
+        if (status === 401 || status === 403 || status === 406 || status === 429) {
+            remember(url, originOf(list[i]));
+            return res;
+        }
+
+        if (status >= 200 && status < 300) {
+            remember(url, originOf(list[i]));
+            if (originOf(list[i]) !== askedOrigin) {
+                console.error(
+                    "magsin: panel answered via " +
+                        originOf(list[i]) +
+                        " instead of " +
+                        askedOrigin
+                );
+            }
+            return res;
+        }
+
+        // A rejected status is not final: the Cloudflare-fronted host of a
+        // subscription link answers 502 while the panel's own port serves the
+        // same path. Keep the best answer so far and try the next origin.
+        failures.push(list[i] + " -> status " + status);
+        if (!fallbackResponse || statusScore(res) >= statusScore(fallbackResponse)) {
+            fallbackResponse = res;
+        }
+    }
+
+    if (fallbackResponse) {
+        console.error(
+            "magsin: no origin served " + url + " cleanly: " + failures.join(" | ")
+        );
+        return fallbackResponse;
     }
 
     throw new MagsinError(
@@ -192,7 +237,8 @@ module.exports = {
     send: send,
     /** Test/ops helper: forget the cached origin so the next call re-probes. */
     reset: function () {
-        WORKING.origin = "";
-        WORKING.at = 0;
+        for (var key in WORKING) {
+            if (Object.prototype.hasOwnProperty.call(WORKING, key)) delete WORKING[key];
+        }
     },
 };
