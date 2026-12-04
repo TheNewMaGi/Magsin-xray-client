@@ -32,6 +32,12 @@ services:
       # --- App behaviour ---
       MAGSIN_CACHE_TTL: ${MAGSIN_CACHE_TTL:-60}
       MAGSIN_SUPPORT_URL: ${MAGSIN_SUPPORT_URL:-https://t.me/magsin_support}
+      # --- App update channel (/api/magsin/app-version) ---
+      # 0 disables the in-app update prompt; nothing here is secret.
+      MAGSIN_APP_VERSION_CODE: ${MAGSIN_APP_VERSION_CODE:-0}
+      MAGSIN_APP_VERSION_NAME: ${MAGSIN_APP_VERSION_NAME:-}
+      MAGSIN_APP_APK_URL: ${MAGSIN_APP_APK_URL:-}
+      MAGSIN_APP_NOTES: ${MAGSIN_APP_NOTES:-}
     # Lets the container reach a panel that only listens on the host's
     # loopback; PG_BASE_URL is retried as host.docker.internal automatically.
     extra_hosts:
