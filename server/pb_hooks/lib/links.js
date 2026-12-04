@@ -389,10 +389,43 @@ function stripLiteral(text, needle) {
     return out;
 }
 
+/** Emoji only a generated account card uses, never a server remark. */
+var ACCOUNT_EMOJI = ["👤", "🔋", "🪫", "⏳", "📅", "🔑", "📶"];
+
+function hasAccountEmoji(name) {
+    for (var i = 0; i < ACCOUNT_EMOJI.length; i++) {
+        if (name.indexOf(ACCOUNT_EMOJI[i]) !== -1) return true;
+    }
+    return false;
+}
+
+/**
+ * Counts the parts a generated account summary is made of, e.g.
+ * "👤 test1234 | 🔋 30.0 GB / 30.0 GB | Status: ✅" -> 3.
+ */
+function accountMarkerCount(name) {
+    var count = 0;
+    if (hasAccountEmoji(name)) count++;
+    if (name.indexOf("∞") !== -1) count++;
+    // Status and quota are separate markers: a card has both.
+    if (/(status|account|user)\s*[:：]/i.test(name)) count++;
+    if (/(quota|traffic|remaining|expire)\s*[:：]/i.test(name)) count++;
+    if (/(وضعیت|حساب|کاربر)\s*[:：]/.test(name)) count++;
+    if (/(حجم|ترافیک|مانده|باقی)\s*[:：]/.test(name)) count++;
+    return count;
+}
+
 function isInfoEntry(config, username) {
     if (!config) return false;
     var name = String(config.name || "").trim();
     if (!name) return false;
+
+    // Some panels prepend a generated account card as the first share link:
+    // "👤 test1234 | 🔋 30.0 GB / 30.0 GB | Status: ✅". It is a valid link
+    // but not a server, and the name on it is the *panel* user, which is not
+    // the app account - so matching the username alone never caught it.
+    if (accountMarkerCount(name) >= 2) return true;
+    if (hasAccountEmoji(name) && TRAFFIC_AMOUNT.test(name)) return true;
 
     var user = String(username || "").trim();
     var residual = stripLiteral(name, user);
