@@ -17,6 +17,9 @@ services:
     environment:
       # --- PasarGuard panel (server side only, never exposed to the app) ---
       PG_BASE_URL: ${PG_BASE_URL:?set PG_BASE_URL in .env}
+      # Extra panel origins tried when PG_BASE_URL is unreachable from inside
+      # this container (comma separated), e.g. http://172.17.0.1:2083
+      PG_BASE_URL_FALLBACK: ${PG_BASE_URL_FALLBACK:-}
       PG_SUB_PATH: ${PG_SUB_PATH:-sub}
       PG_TIMEOUT_MS: ${PG_TIMEOUT_MS:-8000}
       # Optional: only needed for the phase-2 auto-provisioning hook.
@@ -29,6 +32,10 @@ services:
       # --- App behaviour ---
       MAGSIN_CACHE_TTL: ${MAGSIN_CACHE_TTL:-60}
       MAGSIN_SUPPORT_URL: ${MAGSIN_SUPPORT_URL:-https://t.me/magsin_support}
+    # Lets the container reach a panel that only listens on the host's
+    # loopback; PG_BASE_URL is retried as host.docker.internal automatically.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
       - ./pb_data:/pb/pb_data
       - ./pb_migrations:/pb/pb_migrations

@@ -3,6 +3,7 @@
 var $config = require(__hooks + "/lib/config.js");
 var $errors = require(__hooks + "/lib/errors.js");
 var $links = require(__hooks + "/lib/links.js");
+var $panel = require(__hooks + "/lib/panelhttp.js");
 
 var MagsinError = $errors.MagsinError;
 
@@ -93,30 +94,17 @@ function resolveUrls(subUrl) {
  * instead of leaking panel internals to the app.
  */
 function fetchPanel(url) {
-    var res;
-    try {
-        res = $http.send({
-            url: url,
-            method: "GET",
-            timeout: $config.pgTimeoutMs(),
-            headers: {
-                // Ask for machine-readable output, never the HTML page.
-                Accept: "application/json, text/plain",
-                "User-Agent": "MagsinVPN/1.0 (Android)",
-            },
-        });
-    } catch (err) {
-        // The app only sees a clean 504, so the real reason (DNS lookup,
-        // connection refused, TLS, timeout) has to go to the server log here.
-        var reason = err && err.message ? err.message : String(err);
-        console.error("magsin: panel fetch failed " + url + ": " + reason);
-        throw new MagsinError(
-            504,
-            "panel_unreachable",
-            "سرویس اشتراک در دسترس نیست. لطفاً بعداً تلاش کنید.",
-            reason
-        );
-    }
+    // $panel.send() owns the timeout unit and the origin failover; it throws a
+    // 504 MagsinError (with the per-origin transport reasons in `detail`) when
+    // no candidate origin answers at all.
+    var res = $panel.send(url, {
+        method: "GET",
+        headers: {
+            // Ask for machine-readable output, never the HTML page.
+            Accept: "application/json, text/plain",
+            "User-Agent": "MagsinVPN/1.0 (Android)",
+        },
+    });
 
     var status = res.statusCode || 0;
     if (status < 0) status = 0;

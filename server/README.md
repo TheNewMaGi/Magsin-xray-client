@@ -273,20 +273,37 @@ the statistics endpoint against the user list, then deletes everything again.
 
 ## Troubleshooting `504 panel_unreachable`
 
-The container — not the host — must be able to reach `PG_BASE_URL`. Every failed
-call is logged with the transport reason:
+The container — not the host — must be able to reach `PG_BASE_URL`. Every
+attempt is logged with the transport reason:
 
 ```bash
 docker logs --tail 50 magsin-pocketbase | grep 'panel fetch failed'
 # e.g. magsin: panel fetch failed https://w2.awdns.ir:2083/sub/TOKEN/info: dial tcp ...: i/o timeout
 ```
 
-Read the reason before changing anything:
+All panel calls go through `pb_hooks/lib/panelhttp.js`, which
+
+- sends `timeout` in **seconds** (`$http.send` ignores milliseconds, so the old
+  code effectively waited forever);
+- retries a failing request against `PG_BASE_URL`, then each of
+  `PG_BASE_URL_FALLBACK`, then the same port on `host.docker.internal` (the
+  compose file sets `extra_hosts: host.docker.internal:host-gateway`);
+- logs which origin answered when it was not the configured one:
+
+```
+magsin: panel answered via http://host.docker.internal:2083 (configured origin https://w2.awdns.ir:2083 is unreachable from the container)
+```
+
+That line means the request was recovered and the app loads normally; moving
+`PG_BASE_URL` to the logged origin makes it explicit instead of a fallback.
+
+If every origin fails, `504 panel_unreachable` is returned and the log/superuser
+detail lists each attempt. Read the reason before changing anything:
 
 | Reason in the log | Cause | Fix |
 | --- | --- | --- |
-| `no such host` / `server misbehaving` | container DNS cannot resolve the panel | pin it: `extra_hosts: ["w2.awdns.ir:91.228.23.25"]` on the `pocketbase` service, or set `dns: [1.1.1.1]` |
-| `connection refused` | nothing listens on that port for the container (panel bound to `127.0.0.1`, or published to loopback only) | publish the panel on `0.0.0.0` (or reach it over the panel's docker network by service name) |
+| `no such host` / `server misbehaving` | container DNS cannot resolve the panel | pin it (`extra_hosts: ["w2.awdns.ir:91.228.23.25"]`), set `dns: [1.1.1.1]`, or add the panel's IP to `PG_BASE_URL_FALLBACK` |
+| `connection refused` | nothing listens on that port for the container (panel bound to `127.0.0.1`, or published to loopback only) | publish the panel on `0.0.0.0`, or reach it by service name on the panel's docker network — the `host.docker.internal` fallback covers the loopback case |
 | `i/o timeout` | packets dropped (firewall/DDoS rules blocking the docker bridge, or a hairpin-NAT miss when the panel is on this same host) | allow the docker bridge subnet to the panel port, or point `PG_BASE_URL` at an address the container can reach |
 | `x509:` / `tls:` | certificate not trusted inside the container | `apk add ca-certificates` is already in the image; check the panel's certificate chain for hostname mismatch |
 
@@ -301,5 +318,5 @@ docker exec magsin-pocketbase curl -s -o /dev/null -w 'container %{http_code}\n'
 ```
 
 If (1) answers `401` and (2) fails, the panel is healthy and only the container's
-route/DNS to it is broken — fix that, then `docker compose up -d` (no rebuild
-needed for `.env` changes).
+route/DNS to it is broken — add the working address to `PG_BASE_URL_FALLBACK`
+and run `docker compose up -d` (no rebuild needed for `.env` changes).

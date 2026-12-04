@@ -28,6 +28,29 @@ module.exports = {
     pgTimeoutMs: function () {
         return envInt("PG_TIMEOUT_MS", 8000);
     },
+    /**
+     * The same budget in the unit `$http.send` expects. PocketBase documents
+     * `timeout` in SECONDS, so the millisecond setting must be converted here
+     * or an unreachable panel is waited on forever.
+     */
+    pgTimeoutSeconds: function () {
+        return Math.max(1, Math.round(envInt("PG_TIMEOUT_MS", 8000) / 1000));
+    },
+    /**
+     * Extra base URLs tried when the panel cannot be reached from inside the
+     * container (comma separated), e.g. "http://172.17.0.1:2083".
+     */
+    pgFallbackBaseUrls: function () {
+        var raw = env("PG_BASE_URL_FALLBACK", "");
+        if (!raw) return [];
+        var parts = raw.split(",");
+        var out = [];
+        for (var i = 0; i < parts.length; i++) {
+            var value = parts[i].replace(/^\s+|\s+$/g, "");
+            if (value) out.push(value);
+        }
+        return out;
+    },
     pgAdminToken: function () {
         return env("PG_ADMIN_TOKEN", "");
     },

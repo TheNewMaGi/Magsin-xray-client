@@ -15,6 +15,7 @@
 
 var $config = require(__hooks + "/lib/config.js");
 var $errors = require(__hooks + "/lib/errors.js");
+var $panel = require(__hooks + "/lib/panelhttp.js");
 
 var MagsinError = $errors.MagsinError;
 
@@ -86,27 +87,14 @@ function request(method, path, options) {
     }
 
     var url = $config.pgBaseUrl().replace(/\/+$/, "") + path;
-    var res;
-    try {
-        res = $http.send({
-            url: url,
-            method: method,
-            headers: headers,
-            body: body,
-            timeout: $config.pgTimeoutMs(),
-        });
-    } catch (err) {
-        // Keep the transport detail on the server: "dial tcp ... i/o timeout"
-        // and "no such host" need completely different fixes.
-        var reason = err && err.message ? err.message : String(err);
-        console.error("magsin: panel request failed " + method + " " + url + ": " + reason);
-        throw new MagsinError(
-            504,
-            "panel_unreachable",
-            "پنل مدیریت در دسترس نیست. اتصال سرور به پنل را بررسی کنید.",
-            reason
-        );
-    }
+    // $panel.send() converts the timeout to seconds and retries the request
+    // against alternative origins when the panel is unreachable from inside
+    // the container; it throws a 504 MagsinError with the transport reasons.
+    var res = $panel.send(url, {
+        method: method,
+        headers: headers,
+        body: body,
+    });
 
     var text = bodyToString(res);
     var parsed = null;
