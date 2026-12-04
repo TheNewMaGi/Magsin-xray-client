@@ -17,20 +17,29 @@ object XrayConfigBuilder {
 
     private const val TAG_PROXY = "proxy"
     private const val TAG_TUN = "tun-in"
+    private const val TAG_FRAGMENT = "fragment"
 
-    fun build(profile: XrayProfile, mtu: Int = 1500): String {
+    fun build(
+        profile: XrayProfile,
+        mtu: Int = 1500,
+        fragment: FragmentMode = FragmentMode.OFF,
+    ): String {
         val config = JSONObject()
 
         config.put("log", JSONObject().put("loglevel", "warning"))
 
         config.put("inbounds", JSONArray().put(tunInbound(mtu)))
 
+        val outbounds = JSONArray().put(proxyOutbound(profile, fragment))
+        // The fragment outbound only exists when the user turned it on; it is
+        // chained in through sockopt.dialerProxy on the proxy outbound.
+        if (fragment != FragmentMode.OFF) {
+            outbounds.put(fragmentOutbound(fragment))
+        }
         config.put(
             "outbounds",
-            JSONArray()
-                .put(proxyOutbound(profile))
-                // Kept last so a future routing rule can fall back to direct.
-                .put(JSONObject().put("tag", "direct").put("protocol", "freedom")),
+            // Kept last so a future routing rule can fall back to direct.
+            outbounds.put(JSONObject().put("tag", "direct").put("protocol", "freedom")),
         )
 
         config.put(
@@ -73,7 +82,33 @@ object XrayConfigBuilder {
                 .put("routeOnly", true),
         )
 
-    private fun proxyOutbound(profile: XrayProfile): JSONObject {
+    /**
+     * Splits the TLS ClientHello so DPI cannot match the SNI in one packet.
+     *
+     * This is Xray's `fragment` outbound: `packets: tlshello` asks the core to
+     * fragment the handshake itself, `length`/`interval` set how.
+     */
+    private fun fragmentOutbound(mode: FragmentMode): JSONObject {
+        val (length, interval) = when (mode) {
+            FragmentMode.LIGHT -> "1-3" to "1-2"
+            FragmentMode.MEDIUM -> "5-10" to "1-2"
+            FragmentMode.STRONG -> "100-200" to "10-20"
+            FragmentMode.OFF -> "1-3" to "1-2"
+        }
+
+        return JSONObject()
+            .put("tag", TAG_FRAGMENT)
+            .put("protocol", "fragment")
+            .put(
+                "settings",
+                JSONObject()
+                    .put("packets", "tlshello")
+                    .put("length", length)
+                    .put("interval", interval),
+            )
+    }
+
+    private fun proxyOutbound(profile: XrayProfile, fragment: FragmentMode = FragmentMode.OFF): JSONObject {
         val outbound = JSONObject()
             .put("tag", TAG_PROXY)
 
@@ -177,7 +212,13 @@ object XrayConfigBuilder {
             else -> error("Unsupported protocol for the core: ${profile.protocol}")
         }
 
-        outbound.put("streamSettings", streamSettings(profile))
+        val stream = streamSettings(profile)
+        if (fragment != FragmentMode.OFF) {
+            // Route this outbound's TCP dials through the fragment chained
+            // outbound (TCP only; UDP is not fragmented this way).
+            stream.put("sockopt", JSONObject().put("dialerProxy", TAG_FRAGMENT))
+        }
+        outbound.put("streamSettings", stream)
         return outbound
     }
 

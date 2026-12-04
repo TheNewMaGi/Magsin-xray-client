@@ -1,6 +1,8 @@
 package com.magsin.vpn.ui.home
 
 import android.app.Activity
+import android.content.Intent
+import android.net.Uri
 import android.net.VpnService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -66,6 +68,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.magsin.vpn.data.repo.AppUpdate
+import com.magsin.vpn.data.repo.UsageForecast
 import com.magsin.vpn.domain.model.ConnectionState
 import com.magsin.vpn.domain.model.ServerConfig
 import com.magsin.vpn.ui.components.CountryBadge
@@ -106,6 +110,9 @@ fun HomeScreen(
     val connectionState by viewModel.connectionState.collectAsStateWithLifecycle()
     val lastError by viewModel.lastError.collectAsStateWithLifecycle()
     val subscriptionError by viewModel.subscriptionError.collectAsStateWithLifecycle()
+    val forecast by viewModel.forecast.collectAsStateWithLifecycle()
+    val update by viewModel.update.collectAsStateWithLifecycle()
+    val notice by viewModel.notice.collectAsStateWithLifecycle()
 
     var permissionDenied by remember { mutableStateOf(false) }
     var pendingServer by remember { mutableStateOf<ServerConfig?>(null) }
@@ -178,6 +185,20 @@ fun HomeScreen(
             StatusPill(state = connectionState)
         }
 
+        // A newer build exists: older APKs never learn about parser fixes.
+        update?.let { available ->
+            Spacer(Modifier.height(12.dp))
+            UpdateBanner(
+                update = available,
+                onOpen = {
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(available.url)))
+                    }
+                },
+                onDismiss = viewModel::dismissUpdate,
+            )
+        }
+
         // A failed /me used to leave Home silently empty: say what went wrong
         // and let the user retry from here.
         subscriptionError?.let { error ->
@@ -213,6 +234,27 @@ fun HomeScreen(
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.bodySmall,
         )
+
+        // Failover is not an error - the tunnel is up on another config.
+        notice?.let { moved ->
+            Spacer(Modifier.height(10.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MagsinAccent.copy(alpha = 0.12f))
+                    .border(1.dp, MagsinAccent.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                    .clickable { viewModel.clearNotice() }
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = s.switchedTo(moved.to),
+                    color = MagsinAccentLight,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
 
         val errorText = lastError?.let { s.vpnError(it.code, it.detail) }
             ?: if (permissionDenied) s.vpnPermissionError else null
@@ -260,6 +302,7 @@ fun HomeScreen(
             limit = subscription?.limitBytes,
             fraction = subscription?.usageFraction,
             daysLeft = subscription?.daysLeft,
+            forecast = forecast,
         )
 
         Spacer(Modifier.height(28.dp))
@@ -641,6 +684,7 @@ private fun UsageCard(
     limit: Long?,
     fraction: Float?,
     daysLeft: Int?,
+    forecast: UsageForecast?,
 ) {
     val s = strings
 
@@ -671,6 +715,20 @@ private fun UsageCard(
         Spacer(Modifier.height(12.dp))
         UsageBar(fraction = fraction)
 
+        // Burn-down: "about N days left at this rate" is what a user actually
+        // wants to know, and it needs a couple of days of samples.
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = when {
+                forecast?.daysLeft != null && forecast.daysLeft >= 0 ->
+                    s.forecastDays(forecast.daysLeft)
+                forecast?.dailyBytes != null && forecast.dailyBytes > 0 -> s.forecastPending
+                else -> s.forecastPending
+            },
+            color = MagsinTextSecondary,
+            style = MaterialTheme.typography.bodySmall,
+        )
+
         Spacer(Modifier.height(14.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -685,6 +743,50 @@ private fun UsageCard(
                 text = s.percent(fraction),
                 color = MagsinAccentLight,
             )
+        }
+    }
+}
+
+/** "A new version is available" - dismissible, opens the published APK. */
+@Composable
+private fun UpdateBanner(
+    update: AppUpdate,
+    onOpen: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val s = strings
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(MagsinAccent.copy(alpha = 0.12f))
+            .border(1.dp, MagsinAccent.copy(alpha = 0.30f), RoundedCornerShape(18.dp))
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = s.updateAvailable,
+                color = MagsinText,
+                style = MaterialTheme.typography.bodySmall,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = s.updateVersion(update.versionName),
+                color = MagsinTextSecondary,
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        TextButton(onClick = onOpen) {
+            Text(
+                text = s.updateAction,
+                color = MagsinAccentLight,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        TextButton(onClick = onDismiss) {
+            Text(text = s.updateLater, color = MagsinTextSecondary)
         }
     }
 }

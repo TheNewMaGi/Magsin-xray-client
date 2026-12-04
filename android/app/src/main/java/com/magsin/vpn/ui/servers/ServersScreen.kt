@@ -20,11 +20,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.NetworkCheck
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -51,6 +54,7 @@ import com.magsin.vpn.ui.theme.MagsinSuccess
 import com.magsin.vpn.ui.theme.MagsinSurface
 import com.magsin.vpn.ui.theme.MagsinText
 import com.magsin.vpn.ui.theme.MagsinTextSecondary
+import com.magsin.vpn.vpn.ProbeStage
 
 @Composable
 fun ServersScreen(
@@ -58,6 +62,8 @@ fun ServersScreen(
 ) {
     val s = strings
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val diagnostic by viewModel.diagnostic.collectAsStateWithLifecycle()
+    val testing by viewModel.testing.collectAsStateWithLifecycle()
 
     Column(
         modifier = Modifier
@@ -127,7 +133,9 @@ fun ServersScreen(
                 ServerRow(
                     server = server,
                     selected = !state.autoSelect && state.selectedId == server.id,
+                    testing = testing == server.id,
                     onClick = { viewModel.select(server.id) },
+                    onTest = { viewModel.testServer(server) },
                 )
             }
         }
@@ -152,6 +160,63 @@ fun ServersScreen(
 
         Spacer(Modifier.height(16.dp))
     }
+
+    // Stage-by-stage result of the on-demand test, so a broken config can be
+    // described precisely instead of "it does not work".
+    diagnostic?.let { result ->
+        ConfigTestDialog(result = result, onDismiss = viewModel::dismissDiagnostic)
+    }
+}
+
+/** Reports which stage of the connection a config reached. */
+@Composable
+private fun ConfigTestDialog(result: ConfigDiagnostic, onDismiss: () -> Unit) {
+    val s = strings
+    val stageText = when (result.stage) {
+        ProbeStage.OK -> s.testOk
+        ProbeStage.PARSE -> s.testStageParse
+        ProbeStage.TCP -> s.testStageTcp
+        ProbeStage.HANDSHAKE -> s.testStageHandshake
+    }
+    val detail = if (result.stage == ProbeStage.OK) {
+        s.testDetail(result.tcpMs, result.proxyMs)
+    } else {
+        result.detail.orEmpty()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = MagsinCardElevated,
+        title = {
+            Text(
+                text = result.serverName,
+                color = MagsinText,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        },
+        text = {
+            Column {
+                Text(
+                    text = stageText,
+                    color = if (result.stage == ProbeStage.OK) MagsinSuccess else MagsinDanger,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                if (detail.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = detail,
+                        color = MagsinTextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(text = s.ok, color = MagsinAccentLight)
+            }
+        },
+    )
 }
 
 private val RowShape = RoundedCornerShape(20.dp)
@@ -256,7 +321,9 @@ private fun AutoRow(selected: Boolean, onClick: () -> Unit) {
 private fun ServerRow(
     server: ServerConfig,
     selected: Boolean,
+    testing: Boolean,
     onClick: () -> Unit,
+    onTest: () -> Unit,
 ) {
     val s = strings
     Row(
@@ -288,6 +355,30 @@ private fun ServerRow(
                 color = MagsinTextSecondary,
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+
+        // Test this config without connecting: parse -> TCP -> proxy.
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .clickable(enabled = !testing, onClick = onTest),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (testing) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = MagsinAccentSecondary,
+                    strokeWidth = 2.dp,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Filled.NetworkCheck,
+                    contentDescription = s.testConfig,
+                    tint = MagsinTextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
 
         val ping = server.pingMs

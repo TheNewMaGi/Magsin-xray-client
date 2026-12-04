@@ -3,9 +3,13 @@ package com.magsin.vpn.ui.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.magsin.vpn.data.prefs.AppSettings
+import com.magsin.vpn.data.repo.AppUpdate
 import com.magsin.vpn.data.repo.SubscriptionRepository
+import com.magsin.vpn.data.repo.UpdateRepository
+import com.magsin.vpn.data.repo.UsageForecast
 import com.magsin.vpn.domain.model.ServerConfig
 import com.magsin.vpn.domain.model.Subscription
+import com.magsin.vpn.vpn.ServerSwitch
 import com.magsin.vpn.vpn.VpnFailure
 import com.magsin.vpn.vpn.VpnManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -21,6 +25,7 @@ class HomeViewModel @Inject constructor(
     private val subscriptionRepository: SubscriptionRepository,
     private val vpnManager: VpnManager,
     private val appSettings: AppSettings,
+    private val updateRepository: UpdateRepository,
 ) : ViewModel() {
 
     val subscription: StateFlow<Subscription?> = subscriptionRepository.subscription
@@ -30,8 +35,16 @@ class HomeViewModel @Inject constructor(
     val traffic = vpnManager.traffic
     val lastError: StateFlow<VpnFailure?> = vpnManager.lastError
 
+    /** Set when the supervisor moved to another server by itself. */
+    val notice: StateFlow<ServerSwitch?> = vpnManager.notice
+
     /** Why the subscription could not be loaded, so Home never looks empty. */
     val subscriptionError = subscriptionRepository.lastError
+
+    /** Daily burn-down estimate shown under the usage bar. */
+    val forecast: StateFlow<UsageForecast?> = subscriptionRepository.forecast
+
+    val update: StateFlow<AppUpdate?> = updateRepository.update
 
     /**
      * The server the big button will connect to: the automatic best-ping
@@ -46,10 +59,13 @@ class HomeViewModel @Inject constructor(
             servers.isEmpty() -> null
             autoSelect || selectedId == null ->
                 servers.minByOrNull { it.pingMs ?: Int.MAX_VALUE } ?: servers.first()
-            else ->
-                servers.firstOrNull { it.id == selectedId } ?: servers.first()
+            else -> servers.firstOrNull { it.id == selectedId } ?: servers.first()
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        viewModelScope.launch { updateRepository.check() }
+    }
 
     fun connect(server: ServerConfig?) {
         if (server == null) return
@@ -59,8 +75,15 @@ class HomeViewModel @Inject constructor(
     fun disconnect() = vpnManager.disconnect()
 
     fun refresh() {
-        viewModelScope.launch { subscriptionRepository.refresh() }
+        viewModelScope.launch {
+            subscriptionRepository.refresh()
+            updateRepository.check()
+        }
     }
 
     fun clearError() = vpnManager.clearError()
+
+    fun clearNotice() = vpnManager.clearNotice()
+
+    fun dismissUpdate() = updateRepository.dismiss()
 }

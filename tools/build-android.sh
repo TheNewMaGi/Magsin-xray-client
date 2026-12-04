@@ -15,6 +15,13 @@ export ANDROID_SDK_ROOT=/l/tools/android-sdk
 export GRADLE_USER_HOME=/l/tools/gradle-home
 export PATH="$JAVA_HOME/bin:$PATH"
 
+# Release signing material lives outside the repo; source it when present so
+# `assembleRelease` produces an installable, update-compatible APK.
+if [ -f /l/keys/magsin-keys.env ]; then
+  # shellcheck disable=SC1091
+  . /l/keys/magsin-keys.env
+fi
+
 cd "$(dirname "$0")/../android" || exit 1
 
 if [ "$#" -eq 0 ]; then

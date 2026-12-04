@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Language
@@ -32,6 +33,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SupportAgent
+import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,6 +64,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magsin.vpn.data.prefs.AppLanguage
 import com.magsin.vpn.data.prefs.ThemeMode
+import com.magsin.vpn.vpn.FragmentMode
 import com.magsin.vpn.ui.components.GradientCard
 import com.magsin.vpn.ui.components.IconBubble
 import com.magsin.vpn.ui.components.PillLabel
@@ -92,6 +95,9 @@ fun AccountScreen(
     val splitPackages by viewModel.splitPackages.collectAsStateWithLifecycle()
     val killSwitch by viewModel.killSwitch.collectAsStateWithLifecycle()
     val autoReconnect by viewModel.autoReconnect.collectAsStateWithLifecycle()
+    val blockIpv6 by viewModel.blockIpv6.collectAsStateWithLifecycle()
+    val fragmentMode by viewModel.fragmentMode.collectAsStateWithLifecycle()
+    val update by viewModel.update.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -207,6 +213,44 @@ fun AccountScreen(
             )
             GroupDivider()
             SettingRow(
+                icon = Icons.Filled.Security,
+                title = s.blockIpv6Title,
+                subtitle = s.blockIpv6Hint,
+                tint = MagsinAccentLight,
+                trailing = {
+                    MagsinSwitch(checked = blockIpv6, onCheckedChange = viewModel::setBlockIpv6)
+                },
+            )
+            GroupDivider()
+            SettingRow(
+                icon = Icons.Filled.Shield,
+                title = s.fragmentTitle,
+                subtitle = s.fragmentHint,
+                tint = MagsinAccentLight,
+                trailing = {},
+            )
+            Spacer(Modifier.height(2.dp))
+            SegmentedControl(
+                options = listOf(
+                    s.fragmentOff to (fragmentMode == FragmentMode.OFF),
+                    s.fragmentLight to (fragmentMode == FragmentMode.LIGHT),
+                    s.fragmentMedium to (fragmentMode == FragmentMode.MEDIUM),
+                    s.fragmentStrong to (fragmentMode == FragmentMode.STRONG),
+                ),
+                onSelect = { index ->
+                    viewModel.setFragmentMode(
+                        when (index) {
+                            1 -> FragmentMode.LIGHT
+                            2 -> FragmentMode.MEDIUM
+                            3 -> FragmentMode.STRONG
+                            else -> FragmentMode.OFF
+                        },
+                    )
+                },
+            )
+            Spacer(Modifier.height(14.dp))
+            GroupDivider()
+            SettingRow(
                 icon = Icons.Filled.Refresh,
                 title = s.autoReconnect,
                 subtitle = s.autoReconnectHint,
@@ -310,6 +354,55 @@ fun AccountScreen(
         Spacer(Modifier.height(8.dp))
 
         SettingsGroup {
+            if (update != null) {
+                SettingRow(
+                    icon = Icons.Filled.SystemUpdateAlt,
+                    title = s.updateAvailable,
+                    subtitle = s.updateVersion(update!!.versionName),
+                    tint = MagsinAccentLight,
+                    onClick = {
+                        val url = update?.url
+                        if (!url.isNullOrBlank()) {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            }
+                        }
+                    },
+                    trailing = {
+                        Text(
+                            text = s.updateAction,
+                            color = MagsinAccentLight,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    },
+                )
+                GroupDivider()
+            }
+            SettingRow(
+                icon = Icons.Filled.BugReport,
+                title = s.diagnostics,
+                subtitle = s.diagnosticsHint,
+                tint = MagsinAccentSecondary,
+                onClick = {
+                    val send = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_TEXT, viewModel.diagnosticsReport())
+                    }
+                    runCatching {
+                        context.startActivity(
+                            Intent.createChooser(send, s.diagnosticsShare),
+                        )
+                    }
+                },
+                trailing = {
+                    Text(
+                        text = s.diagnosticsShare,
+                        color = MagsinAccentLight,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                },
+            )
+            GroupDivider()
             SettingRow(
                 icon = Icons.Filled.SupportAgent,
                 title = s.support,

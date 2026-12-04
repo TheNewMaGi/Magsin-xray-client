@@ -83,4 +83,20 @@ module.exports = {
     supportUrl: function () {
         return env("MAGSIN_SUPPORT_URL", "https://t.me/magsin_support");
     },
+
+    // --- app update channel ------------------------------------------------
+    // The Android app compares this code with its own and offers the download
+    // link. Set these when a build is published; nothing secret is exposed.
+    appVersionCode: function () {
+        return envInt("MAGSIN_APP_VERSION_CODE", 0);
+    },
+    appVersionName: function () {
+        return env("MAGSIN_APP_VERSION_NAME", "");
+    },
+    appApkUrl: function () {
+        return env("MAGSIN_APP_APK_URL", "");
+    },
+    appNotes: function () {
+        return env("MAGSIN_APP_NOTES", "");
+    },
 };

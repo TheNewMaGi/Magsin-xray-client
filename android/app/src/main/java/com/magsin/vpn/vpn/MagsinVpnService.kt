@@ -29,6 +29,10 @@ import javax.inject.Inject
  * The established TUN file descriptor is handed to the Xray core, whose `tun`
  * inbound reads from the `xray.tun.fd` environment variable that libv2ray sets
  * from the `tunFd` argument.
+ *
+ * A tunnel is only reported as connected after [ConfigProbe] has pushed a real
+ * HTTP request through the same outbound: "core is running" alone used to mean
+ * "connected with no traffic" for configs the server could not match.
  */
 @AndroidEntryPoint
 class MagsinVpnService : VpnService() {
@@ -42,6 +46,9 @@ class MagsinVpnService : VpnService() {
     @Inject
     lateinit var appSettings: AppSettings
 
+    @Inject
+    lateinit var configProbe: ConfigProbe
+
     private var tunInterface: ParcelFileDescriptor? = null
     private val core = XrayCore()
     private var coreStarted = false
@@ -49,6 +56,13 @@ class MagsinVpnService : VpnService() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var notificationJob: Job? = null
+
+    /**
+     * Bumped on every start/teardown so a slow verification (or a stale probe)
+     * can never publish state for a tunnel that has already been replaced.
+     */
+    @Volatile
+    private var generation = 0
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -99,6 +113,7 @@ class MagsinVpnService : VpnService() {
         stopCore()
 
         tornDown = false
+        val token = ++generation
 
         // xray.location.asset must be set before the core is constructed.
         core.initEnv(applicationContext)
@@ -109,17 +124,31 @@ class MagsinVpnService : VpnService() {
             notificationHelper.build(serverName),
         )
 
+        TunnelDiagnostics.log("connect", "start $serverName")
         val profile = ShareLink.parse(rawLink)
         if (profile == null) {
+            TunnelDiagnostics.log("parse", "link could not be parsed")
             failWith(VpnErrorCode.UNSUPPORTED_CONFIG)
             return
         }
+
+        TunnelDiagnostics.log(
+            "parse",
+            "${profile.protocol} ${profile.address}:${profile.port} " +
+                "net=${profile.transport} sec=${profile.security} " +
+                "hdr=${profile.headerType}",
+        )
 
         if (!ShareLink.hasOuterProtection(profile) && !isPrivateAddress(profile.address)) {
             // Xray-core >= 26.7.11 refuses this itself, with an English
             // config-time error; report it in the user's language instead.
             failWith(VpnErrorCode.NO_ENCRYPTION)
             return
+        }
+
+        val fragment = appSettings.fragmentMode.value
+        if (fragment != FragmentMode.OFF) {
+            TunnelDiagnostics.log("fragment", fragment.name)
         }
 
         val descriptor = try {
@@ -130,6 +159,7 @@ class MagsinVpnService : VpnService() {
         }
 
         if (descriptor == null) {
+            TunnelDiagnostics.log("tun", "establish returned null")
             failWith(VpnErrorCode.TUN_FAILED)
             return
         }
@@ -141,16 +171,57 @@ class MagsinVpnService : VpnService() {
             // ownership to the native core used to leave the key behind when
             // the core did not close it promptly on stop.
             tunInterface = descriptor
-            core.start(XrayConfigBuilder.build(profile), descriptor.fd)
+            core.start(XrayConfigBuilder.build(profile, fragment = fragment), descriptor.fd)
             coreStarted = true
-            vpnManager.onConnected()
-            startNotificationUpdates(serverName)
+            TunnelDiagnostics.log("core", "started")
         } catch (t: Throwable) {
             Log.e(TAG, "core start failed", t)
+            TunnelDiagnostics.log("core", "start failed: ${t.message}")
             runCatching { descriptor.close() }
             tunInterface = null
             val detail = t.message?.takeIf { it.isNotBlank() }?.take(160)
             failWith(VpnErrorCode.CONNECT_FAILED, detail)
+            return
+        }
+
+        verifyTunnel(profile, serverName, token)
+    }
+
+    /**
+     * Confirms the tunnel actually carries data before telling the UI it is up.
+     *
+     * The check runs the same outbound in a temporary core (our own package is
+     * excluded from the TUN, so an in-process HTTP request would bypass the
+     * tunnel). If that request cannot get through, the server expects a
+     * transport/header the config does not produce - a failure the user used to
+     * see as "connected" with nothing working.
+     */
+    private fun verifyTunnel(profile: XrayProfile, serverName: String, token: Int) {
+        scope.launch {
+            var result = configProbe.probe(profile)
+            // A slow-but-healthy server must not be torn down: give it one
+            // more, longer chance before declaring the config dead.
+            if (!result.ok && result.stage == ProbeStage.HANDSHAKE) {
+                TunnelDiagnostics.log("probe", "retry with a longer timeout")
+                delay(1200)
+                result = configProbe.probe(profile, timeoutMs = 6000)
+            }
+            if (token != generation || tornDown) return@launch
+
+            val summary = buildString {
+                append(result.stage.name.lowercase())
+                result.tcpMs?.let { append(" tcp=").append(it).append("ms") }
+                result.proxyMs?.let { append(" proxy=").append(it).append("ms") }
+                result.detail?.let { append(" (").append(it.take(120)).append(")") }
+            }
+            TunnelDiagnostics.log("probe", summary)
+
+            if (result.ok) {
+                vpnManager.onConnected()
+                startNotificationUpdates(serverName)
+            } else {
+                failWith(VpnErrorCode.NO_TRAFFIC, result.detail?.take(120))
+            }
         }
     }
 
@@ -182,6 +253,17 @@ class MagsinVpnService : VpnService() {
             // crash or drop never leaks traffic over the raw connection.
             .setBlocking(appSettings.killSwitch.value)
 
+        // IPv6 leak: with only an IPv4 route, every IPv6 flow of every app
+        // bypasses the tunnel on a dual-stack network. Capturing ::/0 sends it
+        // into the tunnel; if the server cannot carry it, the request fails
+        // closed instead of leaking the user's real address.
+        if (appSettings.blockIpv6.value) {
+            runCatching {
+                builder.addAddress(TUN_IPV6, 128)
+                builder.addRoute("::", 0)
+            }.onFailure { Log.w(TAG, "could not add the IPv6 route", it) }
+        }
+
         // Keep the app's own sockets (including the core's upstream) out of the
         // tunnel, otherwise traffic would loop back into the TUN.
         runCatching { builder.addDisallowedApplication(packageName) }
@@ -207,6 +289,7 @@ class MagsinVpnService : VpnService() {
     }
 
     private fun failWith(code: String, detail: String? = null) {
+        TunnelDiagnostics.log("fail", "$code ${detail.orEmpty()}")
         vpnManager.onConnectFailed(code, detail)
         teardown(stopSelf = true)
     }
@@ -239,6 +322,9 @@ class MagsinVpnService : VpnService() {
      * disconnected state so the UI can never keep showing "connected".
      */
     private fun teardown(stopSelf: Boolean, startId: Int? = null) {
+        // Invalidate any verification still in flight.
+        generation++
+
         // UI first: state must never lag behind a teardown.
         vpnManager.onDisconnected()
 
@@ -308,6 +394,7 @@ class MagsinVpnService : VpnService() {
         private const val TAG = "MagsinVpnService"
         private const val MTU = 1500
         private const val TUN_IPV4 = "10.10.10.2"
+        private const val TUN_IPV6 = "fc00::1"
         private const val DNS_PRIMARY = "1.1.1.1"
         private const val DNS_SECONDARY = "8.8.8.8"
         private const val NOTIFICATION_INTERVAL_MS = 1000L

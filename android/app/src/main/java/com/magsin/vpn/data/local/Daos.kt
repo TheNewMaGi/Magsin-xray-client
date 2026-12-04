@@ -43,6 +43,23 @@ interface ServerDao {
 }
 
 @Dao
+interface UsageDao {
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(sample: UsageSampleEntity)
+
+    /** Oldest first, so the newest reading is the last element. */
+    @Query("SELECT * FROM usage_samples WHERE day >= :sinceDay ORDER BY day ASC")
+    suspend fun since(sinceDay: Long): List<UsageSampleEntity>
+
+    @Query("DELETE FROM usage_samples WHERE day < :beforeDay")
+    suspend fun prune(beforeDay: Long)
+
+    @Query("DELETE FROM usage_samples")
+    suspend fun clear()
+}
+
+@Dao
 interface SubscriptionDao {
 
     @Query("SELECT * FROM subscription WHERE id = 1")

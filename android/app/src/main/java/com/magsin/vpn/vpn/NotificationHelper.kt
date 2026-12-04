@@ -107,6 +107,70 @@ class NotificationHelper @Inject constructor(
             .build()
     }
 
+    /**
+     * Fired when a refresh brought new configs: users do not open the Servers
+     * tab on their own, so a new server used to go unnoticed.
+     */
+    fun notifyNewServers(count: Int) {
+        ensureUpdatesChannel()
+        val title = if (english) "$count new servers" else "$count سرور جدید"
+        val text = if (english) {
+            "Open Magsin to see the new configs."
+        } else {
+            "برای دیدن کانفیگ‌های جدید Magsin را باز کنید."
+        }
+        post(UPDATES_ID_NEW_SERVERS, title, text)
+    }
+
+    /** Quota warning at 80% / 95% of the plan. */
+    fun notifyQuota(level: Int, remaining: String) {
+        ensureUpdatesChannel()
+        val title = if (english) "$level% of your data is used" else "$level٪ از حجم شما مصرف شد"
+        val text = if (english) "Remaining: $remaining" else "باقی‌مانده: $remaining"
+        post(UPDATES_ID_QUOTA, title, text)
+    }
+
+    /** True when the app may post notifications at all (Android 13+). */
+    fun canNotify(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
+        return context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun ensureUpdatesChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val channel = NotificationChannel(
+            CHANNEL_UPDATES_ID,
+            if (english) "Subscription updates" else "به‌روزرسانی اشتراک",
+            NotificationManager.IMPORTANCE_DEFAULT,
+        ).apply {
+            setShowBadge(true)
+        }
+        context.getSystemService(NotificationManager::class.java)
+            ?.createNotificationChannel(channel)
+    }
+
+    private fun post(id: Int, title: String, text: String) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val contentIntent = PendingIntent.getActivity(
+            context,
+            id,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES_ID)
+            .setSmallIcon(R.drawable.ic_stat_vpn)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setAutoCancel(true)
+            .setContentIntent(contentIntent)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        runCatching { manager.notify(id, notification) }
+    }
+
     /** Re-posts the ongoing notification (same id, so it replaces it in place). */
     fun update(serverName: String, traffic: com.magsin.vpn.vpn.TrafficSnapshot, elapsedSeconds: Long) {
         runCatching {
@@ -118,5 +182,9 @@ class NotificationHelper @Inject constructor(
     companion object {
         const val CHANNEL_ID = "magsin_vpn_status"
         const val NOTIFICATION_ID = 1042
+
+        private const val CHANNEL_UPDATES_ID = "magsin_updates"
+        private const val UPDATES_ID_NEW_SERVERS = 2001
+        private const val UPDATES_ID_QUOTA = 2002
     }
 }

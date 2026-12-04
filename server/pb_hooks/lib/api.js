@@ -16,6 +16,9 @@ var $links = require(__hooks + "/lib/links.js");
 
 var MagsinError = $errors.MagsinError;
 
+/** Event types the app may report (anything else is rejected). */
+var EVENT_TYPES = { connected: true, configs_ok: true, connect_failed: true };
+
 function noStore(e) {
     e.response.header().set("Cache-Control", "no-store, max-age=0");
     e.response.header().set("Pragma", "no-cache");
@@ -199,6 +202,13 @@ function handleConfigs(e) {
             return !$links.isInfoEntry(config, username);
         });
 
+        // Support signal: this account successfully reached its configs.
+        try {
+            recordEvent(e, record, "configs_ok", String(configs.length));
+        } catch (eventErr) {
+            // never let telemetry fail the request
+        }
+
         noStore(e);
         return e.json(200, {
             count: configs.length,
@@ -208,6 +218,92 @@ function handleConfigs(e) {
     } catch (err) {
         return fail(e, err);
     }
+}
+
+/**
+ * Writes the latest support signal for one user and type.
+ *
+ * One row per (user, type), updated in place: the operator needs "when did
+ * this account last connect / last load its configs", not an access log.
+ * No address, link or credential is stored.
+ */
+function recordEvent(e, record, type, detail) {
+    var key = record.id + ":" + type;
+    var existing = null;
+    try {
+        existing = e.app.findFirstRecordByData("magsin_events", "key", key);
+    } catch (err) {
+        existing = null;
+    }
+
+    var collection = e.app.findCollectionByNameOrId("magsin_events");
+    var event = existing || new Record(collection);
+    event.set("key", key);
+    event.set("user", record.id);
+    event.set("username", record.getString("username"));
+    event.set("type", String(type));
+    event.set("detail", String(detail || "").slice(0, 80));
+    event.set("app_version", String(e.request.header.get("X-Magsin-App") || "").slice(0, 40));
+    event.set("last_at", new Date().toISOString());
+    event.set("count", (existing ? existing.getInt("count") : 0) + 1);
+    e.app.save(event);
+    return event;
+}
+
+/**
+ * POST /api/magsin/event
+ *
+ * The app reports that a tunnel came up (type=connected, detail=protocol).
+ * Kept to one row per type, so the collection cannot grow per connection.
+ */
+function handleEvent(e) {
+    try {
+        var record = currentUser(e);
+        requireActive(record);
+        var body = readBody(e);
+        var type = String(body.type || "").trim().toLowerCase();
+
+        if (!EVENT_TYPES[type]) {
+            throw new MagsinError(422, "invalid_event", "نوع رویداد نامعتبر است.");
+        }
+
+        var key = record.id + ":" + type;
+        var existing = null;
+        try {
+            existing = e.app.findFirstRecordByData("magsin_events", "key", key);
+        } catch (err) {
+            existing = null;
+        }
+
+        var collection = e.app.findCollectionByNameOrId("magsin_events");
+        var event = existing || new Record(collection);
+        event.set("key", key);
+        event.set("user", record.id);
+        event.set("username", record.getString("username"));
+        event.set("type", type);
+        event.set("app_version", String(body.app_version || "").slice(0, 40));
+        event.set("device", String(body.device || "").slice(0, 60));
+        event.set("detail", String(body.detail || "").slice(0, 80));
+        event.set("last_at", new Date().toISOString());
+        event.set("count", (existing ? existing.getInt("count") : 0) + 1);
+        e.app.save(event);
+
+        noStore(e);
+        return e.json(200, { ok: true });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/** GET /api/magsin/app-version - public, no credentials in the response. */
+function handleAppVersion(e) {
+    noStore(e);
+    return e.json(200, {
+        version_code: $config.appVersionCode(),
+        version_name: $config.appVersionName(),
+        url: $config.appApkUrl(),
+        notes: $config.appNotes(),
+    });
 }
 
 /**
@@ -261,5 +357,7 @@ module.exports = {
     handleMe: handleMe,
     handleConfigs: handleConfigs,
     handleChangePassword: handleChangePassword,
+    handleEvent: handleEvent,
+    handleAppVersion: handleAppVersion,
 };
 

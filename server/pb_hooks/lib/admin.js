@@ -656,6 +656,81 @@ function handleListUsers(e) {
     }
 }
 
+/**
+ * GET /api/magsin/admin/user-status?username=abc
+ *
+ * Answers "this user says it does not work" in one call: the app login, the
+ * last support events (connect / configs) and the live panel state.
+ */
+function handleUserStatus(e) {
+    try {
+        var info = e.requestInfo();
+        var query = info ? info.query : {};
+        var username = String(query.username || "").trim().toLowerCase();
+        if (!username) {
+            throw new MagsinError(422, "username_required", "نام کاربری را وارد کنید.");
+        }
+
+        var record;
+        try {
+            record = e.app.findFirstRecordByData("users", "username", username);
+        } catch (err) {
+            throw new MagsinError(404, "user_not_found", "کاربر یافت نشد.");
+        }
+
+        var events = [];
+        try {
+            var rows = e.app.findRecordsByFilter(
+                "magsin_events",
+                "user = '" + record.id + "'",
+                "-last_at",
+                10,
+                0
+            );
+            for (var i = 0; i < rows.length; i++) {
+                events.push({
+                    type: rows[i].getString("type"),
+                    last_at: rows[i].getString("last_at"),
+                    app_version: rows[i].getString("app_version"),
+                    device: rows[i].getString("device"),
+                    detail: rows[i].getString("detail"),
+                    count: rows[i].getInt("count"),
+                });
+            }
+        } catch (err) {
+            events = [];
+        }
+
+        var live = null;
+        try {
+            var subUrl = record.getString("pg_sub_url");
+            if (!subUrl) {
+                live = { error: "no_subscription" };
+            } else {
+                var state = $pg.getSubscriptionInfo(subUrl);
+                live = {
+                    status: state.status,
+                    used_traffic: state.used_traffic,
+                    data_limit: state.data_limit,
+                    days_left: state.days_left,
+                    can_connect: state.can_connect,
+                };
+            }
+        } catch (err) {
+            live = { error: "panel_unreachable" };
+        }
+
+        noStore(e);
+        return e.json(200, {
+            user: publicUser(record),
+            events: events,
+            live: live,
+        });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
 /** DELETE /api/magsin/admin/users/{id} */
 function handleDeleteUser(e) {
     try {
@@ -692,5 +767,6 @@ module.exports = {
     handleCreateUser: handleCreateUser,
     handleBulkCreate: handleBulkCreate,
     handleListUsers: handleListUsers,
+    handleUserStatus: handleUserStatus,
     handleDeleteUser: handleDeleteUser,
 };

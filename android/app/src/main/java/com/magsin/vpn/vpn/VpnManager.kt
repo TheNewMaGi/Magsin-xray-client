@@ -10,6 +10,8 @@ import android.net.TrafficStats
 import android.util.Log
 import com.magsin.vpn.data.ping.PingUtil
 import com.magsin.vpn.data.prefs.AppSettings
+import com.magsin.vpn.data.repo.SubscriptionRepository
+import com.magsin.vpn.data.repo.Telemetry
 import com.magsin.vpn.domain.model.ConnectionState
 import com.magsin.vpn.domain.model.ServerConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,14 +33,17 @@ import javax.inject.Singleton
  * (same process, so no IPC needed).
  *
  * It also supervises the tunnel: a periodic reachability probe plus a network
- * callback catch dead links, and a backed-off reconnect restores the tunnel
- * without the user having to notice.
+ * callback catch dead links, a backed-off reconnect restores the tunnel, and a
+ * server that keeps failing is replaced by the next best config instead of
+ * being retried forever.
  */
 @Singleton
 class VpnManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val appSettings: AppSettings,
     private val pingUtil: PingUtil,
+    private val subscriptionRepository: SubscriptionRepository,
+    private val telemetry: Telemetry,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -54,6 +59,10 @@ class VpnManager @Inject constructor(
     private val _lastError = MutableStateFlow<VpnFailure?>(null)
     val lastError: StateFlow<VpnFailure?> = _lastError.asStateFlow()
 
+    /** Set when the supervisor moved to another server on its own. */
+    private val _notice = MutableStateFlow<ServerSwitch?>(null)
+    val notice: StateFlow<ServerSwitch?> = _notice.asStateFlow()
+
     private var samplingJob: Job? = null
     private var disconnectWatchdog: Job? = null
     private var healthJob: Job? = null
@@ -65,6 +74,12 @@ class VpnManager @Inject constructor(
     private var lastServer: ServerConfig? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
+    /** Servers that failed in this session, so failover does not loop on them. */
+    private val failedServerIds = mutableSetOf<String>()
+
+    /** Failures on the current config; two in a row means "try the next one". */
+    private var attemptsOnCurrent = 0
+
     /** Requires that VPN consent was already granted (see HomeScreen). */
     fun connect(server: ServerConfig) {
         if (_state.value is ConnectionState.Connected ||
@@ -75,6 +90,9 @@ class VpnManager @Inject constructor(
 
         userWantsTunnel = true
         reconnectAttempt = 0
+        attemptsOnCurrent = 0
+        failedServerIds.clear()
+        _notice.value = null
         lastServer = server
         // Persisted so always-on / sticky restarts can rebuild the tunnel.
         appSettings.setLastLink(server.name, server.rawLink)
@@ -85,6 +103,8 @@ class VpnManager @Inject constructor(
     fun disconnect() {
         userWantsTunnel = false
         reconnectAttempt = 0
+        attemptsOnCurrent = 0
+        failedServerIds.clear()
         cancelReconnect()
 
         if (_state.value is ConnectionState.Disconnected) {
@@ -126,15 +146,31 @@ class VpnManager @Inject constructor(
         _lastError.value = null
     }
 
+    fun clearNotice() {
+        _notice.value = null
+    }
+
     // --- Called by the service ---------------------------------------------
 
     fun onConnected() {
         disconnectWatchdog?.cancel()
         disconnectWatchdog = null
         reconnectAttempt = 0
+        attemptsOnCurrent = 0
+        failedServerIds.clear()
         setState(ConnectionState.Connected(System.currentTimeMillis()))
         startSampling()
         startHealthMonitor()
+
+        // Best-effort support signal: which config worked, for how long. The
+        // payload carries no address and no credential.
+        val server = lastServer
+        if (server != null) {
+            scope.launch {
+                val protocol = ShareLink.parse(server.rawLink)?.protocol.orEmpty()
+                telemetry.connected(protocol)
+            }
+        }
     }
 
     fun onConnectFailed(code: String, detail: String? = null) {
@@ -151,7 +187,7 @@ class VpnManager @Inject constructor(
         if (userWantsTunnel && retryable(failure.code)) {
             // Keep the error on screen while the supervisor retries.
             setState(ConnectionState.Disconnected)
-            scheduleReconnect()
+            handleRetryableFailure()
             return
         }
 
@@ -205,9 +241,80 @@ class VpnManager @Inject constructor(
         VpnErrorCode.SERVICE_START_FAILED,
         VpnErrorCode.TUN_FAILED,
         VpnErrorCode.NETWORK_LOST,
+        VpnErrorCode.NO_TRAFFIC,
         -> true
 
         else -> false
+    }
+
+    /**
+     * One failure on the current config -> retry it with backoff. A second one
+     * means this config is probably unusable from here: move to the next best
+     * server instead of retrying the same dead host five times.
+     */
+    private fun handleRetryableFailure() {
+        if (!userWantsTunnel) return
+        if (!appSettings.autoReconnect.value) {
+            userWantsTunnel = false
+            setState(ConnectionState.Disconnected)
+            return
+        }
+
+        val current = lastServer
+        if (current != null) failedServerIds += current.id
+        attemptsOnCurrent++
+
+        if (attemptsOnCurrent >= ATTEMPTS_BEFORE_FAILOVER) {
+            scope.launch {
+                val next = nextServerCandidate(excludeId = current?.id)
+                if (next != null && userWantsTunnel) {
+                    Log.i(TAG, "failing over to ${next.name}")
+                    attemptsOnCurrent = 0
+                    reconnectAttempt = 0
+                    lastServer = next
+                    _lastError.value = null
+                    _notice.value = ServerSwitch(current?.name.orEmpty(), next.name)
+                    appSettings.setLastLink(next.name, next.rawLink)
+                    cancelReconnect()
+                    startTunnel(next)
+                } else {
+                    giveUpIfExhausted()
+                }
+            }
+            return
+        }
+
+        scheduleReconnect()
+    }
+
+    /** Best remaining config: fastest measured ping, skipping failed ones. */
+    private suspend fun nextServerCandidate(excludeId: String?): ServerConfig? {
+        val all = runCatching { subscriptionRepository.cachedServers() }
+            .getOrDefault(emptyList())
+            .filter { ShareLink.parse(it.rawLink) != null }
+        if (all.isEmpty()) return null
+
+        val candidates = all.filter { it.id != excludeId && it.id !in failedServerIds }
+        if (candidates.isEmpty()) {
+            // Everything was tried at least once: restart the cycle instead of
+            // stranding the user while a server may have recovered.
+            failedServerIds.clear()
+            return all.filter { it.id != excludeId }
+                .minByOrNull { it.pingMs ?: Int.MAX_VALUE }
+        }
+
+        return candidates.minByOrNull { it.pingMs ?: Int.MAX_VALUE }
+    }
+
+    private fun giveUpIfExhausted() {
+        if (reconnectAttempt >= MAX_RECONNECT_ATTEMPTS) {
+            Log.w(TAG, "giving up after $reconnectAttempt attempts")
+            userWantsTunnel = false
+            _lastError.value = VpnFailure(VpnErrorCode.RECONNECT_FAILED)
+            setState(ConnectionState.Disconnected)
+        } else {
+            scheduleReconnect()
+        }
     }
 
     // --- Auto reconnect ----------------------------------------------------
@@ -452,5 +559,8 @@ class VpnManager @Inject constructor(
         const val SAMPLE_INTERVAL_MS = 1000L
         const val MAX_RECONNECT_ATTEMPTS = 5
         const val MAX_BACKOFF_MS = 20_000L
+
+        /** Failures on one config before trying the next one. */
+        const val ATTEMPTS_BEFORE_FAILOVER = 2
     }
 }

@@ -19,6 +19,14 @@ data class ServerEntity(
     val sortOrder: Int,
 )
 
+/** One usage reading per day, for the burn-down estimate on Home. */
+@Entity(tableName = "usage_samples")
+data class UsageSampleEntity(
+    /** Days since 1970-01-01 (UTC), the natural key of a daily sample. */
+    @PrimaryKey val day: Long,
+    val usedBytes: Long,
+)
+
 /** Cached subscription snapshot (single row, id = 1). */
 @Entity(tableName = "subscription")
 data class SubscriptionEntity(

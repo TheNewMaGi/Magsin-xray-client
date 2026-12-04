@@ -3,7 +3,9 @@ package com.magsin.vpn.data.remote
 import com.magsin.vpn.data.remote.dto.AuthRequest
 import com.magsin.vpn.data.remote.dto.AuthResponse
 import com.magsin.vpn.data.remote.dto.ChangePasswordRequest
+import com.magsin.vpn.data.remote.dto.AppVersionResponse
 import com.magsin.vpn.data.remote.dto.ConfigsResponse
+import com.magsin.vpn.data.remote.dto.EventRequest
 import com.magsin.vpn.data.remote.dto.MeResponse
 import com.magsin.vpn.data.remote.dto.OkResponse
 import retrofit2.http.Body
@@ -32,4 +34,15 @@ interface PocketBaseApi {
     /** Changes the signed-in user's password (server verifies the old one). */
     @POST("api/magsin/password")
     suspend fun changePassword(@Body body: ChangePasswordRequest): OkResponse
+
+    /** Latest published app build; public, no credentials in the response. */
+    @GET("api/magsin/app-version")
+    suspend fun appVersion(): AppVersionResponse
+
+    /**
+     * One support signal ("connected", protocol). Sent after a successful
+     * tunnel; the server keeps one row per user and type, so it stays tiny.
+     */
+    @POST("api/magsin/event")
+    suspend fun postEvent(@Body body: EventRequest): OkResponse
 }

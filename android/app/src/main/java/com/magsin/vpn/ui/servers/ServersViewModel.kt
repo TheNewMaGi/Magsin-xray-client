@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.magsin.vpn.data.ping.PingUtil
 import com.magsin.vpn.data.prefs.AppSettings
+import com.magsin.vpn.vpn.ConfigProbe
+import com.magsin.vpn.vpn.ProbeStage
 import com.magsin.vpn.data.repo.SubscriptionRepository
 import com.magsin.vpn.domain.model.MagsinError
 import com.magsin.vpn.domain.model.ServerConfig
@@ -24,6 +26,16 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
 
+/** Result of the on-demand "test this config" action. */
+data class ConfigDiagnostic(
+    val serverId: String,
+    val serverName: String,
+    val stage: ProbeStage,
+    val tcpMs: Int?,
+    val proxyMs: Int?,
+    val detail: String?,
+)
+
 data class ServersUiState(
     val servers: List<ServerConfig> = emptyList(),
     val selectedId: String? = null,
@@ -38,9 +50,17 @@ class ServersViewModel @Inject constructor(
     private val subscriptionRepository: SubscriptionRepository,
     private val appSettings: AppSettings,
     private val pingUtil: PingUtil,
+    private val configProbe: ConfigProbe,
 ) : ViewModel() {
 
     private val _transient = MutableStateFlow(ServersUiState())
+
+    private val _diagnostic = MutableStateFlow<ConfigDiagnostic?>(null)
+    val diagnostic: StateFlow<ConfigDiagnostic?> = _diagnostic.asStateFlow()
+
+    /** Id of the server currently being probed, or null. */
+    private val _testing = MutableStateFlow<String?>(null)
+    val testing: StateFlow<String?> = _testing.asStateFlow()
 
     val uiState: StateFlow<ServersUiState> = combine(
         subscriptionRepository.servers,
@@ -140,6 +160,32 @@ class ServersViewModel @Inject constructor(
 
         @Volatile
         var lastMeasureAt = 0L
+    }
+
+    /**
+     * Probes one config stage by stage (parse -> TCP -> proxy handshake) so the
+     * user - and support - can see exactly where it stops.
+     */
+    fun testServer(server: ServerConfig) {
+        if (_testing.value != null) return
+        _testing.value = server.id
+
+        viewModelScope.launch {
+            val result = configProbe.probe(ShareLink.fromServer(server))
+            _diagnostic.value = ConfigDiagnostic(
+                serverId = server.id,
+                serverName = server.name,
+                stage = result.stage,
+                tcpMs = result.tcpMs,
+                proxyMs = result.proxyMs,
+                detail = result.detail,
+            )
+            _testing.value = null
+        }
+    }
+
+    fun dismissDiagnostic() {
+        _diagnostic.value = null
     }
 
     fun select(serverId: String) {

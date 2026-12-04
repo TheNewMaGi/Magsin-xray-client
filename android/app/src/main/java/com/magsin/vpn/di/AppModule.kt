@@ -8,6 +8,7 @@ import com.magsin.vpn.BuildConfig
 import com.magsin.vpn.data.local.MagsinDatabase
 import com.magsin.vpn.data.local.ServerDao
 import com.magsin.vpn.data.local.SubscriptionDao
+import com.magsin.vpn.data.local.UsageDao
 import com.magsin.vpn.data.remote.PocketBaseApi
 import com.magsin.vpn.data.session.AuthInterceptor
 import com.magsin.vpn.data.session.TokenStore
@@ -78,4 +79,7 @@ object AppModule {
 
     @Provides
     fun provideSubscriptionDao(db: MagsinDatabase): SubscriptionDao = db.subscriptionDao()
+
+    @Provides
+    fun provideUsageDao(db: MagsinDatabase): UsageDao = db.usageDao()
 }

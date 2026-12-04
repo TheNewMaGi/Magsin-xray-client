@@ -2,6 +2,7 @@ package com.magsin.vpn.data.ping
 
 import android.content.Context
 import android.util.Log
+import com.magsin.vpn.data.prefs.AppSettings
 import com.magsin.vpn.vpn.XrayConfigBuilder
 import com.magsin.vpn.vpn.XrayProfile
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -31,6 +32,7 @@ import javax.inject.Singleton
 @Singleton
 class PingUtil @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val appSettings: AppSettings,
 ) {
 
     /** libv2ray sets process-wide environment; initialise it once. */
@@ -48,8 +50,11 @@ class PingUtil @Inject constructor(
             }
 
             ensureEnv()
-            val config = runCatching { XrayConfigBuilder.build(profile) }.getOrNull()
-                ?: return@withContext null
+            // Probe with the same fragmentation the tunnel would use: a config
+            // that only passes with fragmentation must not look dead here.
+            val config = runCatching {
+                XrayConfigBuilder.build(profile, fragment = appSettings.fragmentMode.value)
+            }.getOrNull() ?: return@withContext null
 
             runCatching {
                 val delay = Libv2ray.measureOutboundDelay(config, TEST_URL)

@@ -47,6 +47,18 @@ routerAdd(
     $apis.requireAuth("users")
 );
 
+routerAdd(
+    "POST",
+    "/api/magsin/event",
+    (e) => require(__hooks + "/lib/api.js").handleEvent(e),
+    $apis.requireAuth("users")
+);
+
+// Public: the app compares the code with its own and offers the download link.
+routerAdd("GET", "/api/magsin/app-version", (e) =>
+    require(__hooks + "/lib/api.js").handleAppVersion(e)
+);
+
 routerAdd("GET", "/api/magsin/status", (e) =>
     e.json(200, { ok: true, service: "magsin-api" })
 );
@@ -94,6 +106,13 @@ routerAdd(
     "GET",
     "/api/magsin/admin/users",
     (e) => require(__hooks + "/lib/admin.js").handleListUsers(e),
+    $apis.requireAuth("_superusers")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/admin/user-status",
+    (e) => require(__hooks + "/lib/admin.js").handleUserStatus(e),
     $apis.requireAuth("_superusers")
 );
 

@@ -3,6 +3,7 @@ package com.magsin.vpn.data.prefs
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.magsin.vpn.vpn.FragmentMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +46,16 @@ class AppSettings @Inject constructor(
     private val _killSwitch = MutableStateFlow(prefs.getBoolean(KEY_KILL_SWITCH, true))
     val killSwitch: StateFlow<Boolean> = _killSwitch.asStateFlow()
 
+    /** Route IPv6 into the tunnel instead of letting it bypass the VPN. */
+    private val _blockIpv6 = MutableStateFlow(prefs.getBoolean(KEY_BLOCK_IPV6, true))
+    val blockIpv6: StateFlow<Boolean> = _blockIpv6.asStateFlow()
+
+    /** TLS fragmentation strength, used against SNI-based filtering. */
+    private val _fragmentMode = MutableStateFlow(
+        FragmentMode.fromName(prefs.getString(KEY_FRAGMENT, null)),
+    )
+    val fragmentMode: StateFlow<FragmentMode> = _fragmentMode.asStateFlow()
+
     private val _themeMode = MutableStateFlow(
         runCatching {
             ThemeMode.valueOf(prefs.getString(KEY_THEME, null) ?: ThemeMode.SYSTEM.name)
@@ -84,6 +95,33 @@ class AppSettings @Inject constructor(
     fun setKillSwitch(enabled: Boolean) {
         _killSwitch.value = enabled
         prefs.edit { putBoolean(KEY_KILL_SWITCH, enabled) }
+    }
+
+    fun setBlockIpv6(enabled: Boolean) {
+        _blockIpv6.value = enabled
+        prefs.edit { putBoolean(KEY_BLOCK_IPV6, enabled) }
+    }
+
+    fun setFragmentMode(mode: FragmentMode) {
+        _fragmentMode.value = mode
+        prefs.edit { putString(KEY_FRAGMENT, mode.name) }
+    }
+
+    /**
+     * Quota warnings are sent once per level: 80 and 95 percent. The flag is
+     * cleared when usage drops below the level again (a new cycle or a reset).
+     */
+    fun quotaAlertSent(level: Int): Boolean =
+        prefs.getBoolean("$KEY_QUOTA_ALERT$level", false)
+
+    fun setQuotaAlertSent(level: Int, sent: Boolean) {
+        prefs.edit { putBoolean("$KEY_QUOTA_ALERT$level", sent) }
+    }
+
+    fun lastUpdateCheckMillis(): Long = prefs.getLong(KEY_UPDATE_CHECK, 0L)
+
+    fun setLastUpdateCheckMillis(value: Long) {
+        prefs.edit { putLong(KEY_UPDATE_CHECK, value) }
     }
 
     fun setThemeMode(mode: ThemeMode) {
@@ -171,5 +209,9 @@ class AppSettings @Inject constructor(
         const val KEY_KILL_SWITCH = "kill_switch"
         const val KEY_LANGUAGE = "app_language"
         const val KEY_FAKE_SEEDED = "fake_data_seeded"
+        const val KEY_BLOCK_IPV6 = "block_ipv6"
+        const val KEY_FRAGMENT = "fragment_mode"
+        const val KEY_QUOTA_ALERT = "quota_alert_sent_"
+        const val KEY_UPDATE_CHECK = "update_check_at"
     }
 }

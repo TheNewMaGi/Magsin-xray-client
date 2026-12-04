@@ -101,6 +101,18 @@ class MagsinStrings(val language: AppLanguage) {
             "Could not create the VPN interface. Check the VPN permission."
         }
 
+        VpnErrorCode.NO_TRAFFIC -> if (fa) {
+            "سرور پاسخ داد ولی هیچ داده‌ای رد و بدل نشد: ترنسپورت/هدر این کانفیگ با سرور هم‌خوان نیست."
+        } else {
+            "The server answered but no data flows: this config's transport/header does not match the server."
+        }
+
+        VpnErrorCode.DEVICE_LIMIT -> if (fa) {
+            "این حساب روی دستگاه دیگری متصل است. اتصال دیگر را قطع کنید یا با پشتیبانی تماس بگیرید."
+        } else {
+            "This account is already connected on another device. Disconnect it or contact support."
+        }
+
         VpnErrorCode.NETWORK_LOST -> if (fa) {
             "ارتباط با سرور قطع شد. در حال اتصال مجدد…"
         } else {
@@ -234,6 +246,77 @@ class MagsinStrings(val language: AppLanguage) {
     }
     val logoutConfirm = if (fa) "خروج" else "Sign out"
     val cancel = if (fa) "انصراف" else "Cancel"
+
+    // --- anti-DPI / leak protection ---------------------------------------
+    val fragmentTitle = if (fa) "مقاوم‌سازی اتصال (Fragment)" else "Connection hardening (fragment)"
+    val fragmentHint = if (fa) {
+        "دست‌دادن TLS را تکه‌تکه می‌کند تا فیلتر SNI رد نشود"
+    } else {
+        "Splits the TLS handshake so SNI filters cannot match it"
+    }
+    val fragmentOff = if (fa) "خاموش" else "Off"
+    val fragmentLight = if (fa) "سبک" else "Light"
+    val fragmentMedium = if (fa) "متوسط" else "Medium"
+    val fragmentStrong = if (fa) "قوی" else "Strong"
+
+    val blockIpv6Title = if (fa) "مسدودسازی نشتی IPv6" else "Block IPv6 leaks"
+    val blockIpv6Hint = if (fa) {
+        "ترافیک IPv6 هم داخل تونل می‌رود تا نشتی نداشته باشید"
+    } else {
+        "Route IPv6 through the tunnel instead of leaking it"
+    }
+
+    // --- diagnostics ------------------------------------------------------
+    val diagnostics = if (fa) "گزارش تشخیصی" else "Diagnostics report"
+    val diagnosticsHint = if (fa) {
+        "آخرین رویدادهای اتصال را برای پشتیبانی می‌فرستد (بدون رمز و آدرس)"
+    } else {
+        "Sends recent connection events to support (no credentials)"
+    }
+    val diagnosticsShare = if (fa) "ارسال گزارش" else "Share report"
+
+    val testConfig = if (fa) "تست کانفیگ" else "Test config"
+    val testRunning = if (fa) "در حال تست…" else "Testing…"
+    val testOk = if (fa) "سالم است" else "Works"
+    val testStageParse = if (fa) "لینک کانفیگ قابل خواندن نیست." else "The config link cannot be parsed."
+    val testStageTcp = if (fa) "پورت سرور پاسخ نمی‌دهد." else "The server port does not answer."
+    val testStageHandshake = if (fa) {
+        "پورت باز است ولی هندشیک پروکسی انجام نشد (ترنسپورت/هدر)."
+    } else {
+        "The port is open but the proxy handshake fails (transport/header)."
+    }
+    fun testDetail(tcpMs: Int?, proxyMs: Int?): String {
+        val parts = buildList {
+            if (tcpMs != null) add("TCP ${digits(tcpMs)}$ms")
+            if (proxyMs != null) add("proxy ${digits(proxyMs)}$ms")
+        }
+        return parts.joinToString(" · ")
+    }
+
+    // --- updates ----------------------------------------------------------
+    val updateAvailable = if (fa) "نسخهٔ جدید Magsin موجود است" else "A new Magsin version is available"
+    fun updateVersion(name: String) = if (fa) "نسخهٔ $name" else "Version $name"
+    val updateAction = if (fa) "دریافت" else "Get"
+    val updateLater = if (fa) "بعداً" else "Later"
+
+    // --- usage forecast ---------------------------------------------------
+    fun switchedTo(name: String) = if (fa) {
+        "به‌طور خودکار به $name سوییچ شد"
+    } else {
+        "Switched to $name automatically"
+    }
+
+    fun newServers(count: Int) = if (fa) {
+        "${digits(count)} سرور جدید به اشتراک شما اضافه شد"
+    } else {
+        "$count new ${if (count == 1) "server" else "servers"} added to your subscription"
+    }
+    fun forecastDays(days: Int) = if (fa) {
+        "با مصرف فعلی حدوداً ${digits(days)} روز دیگر"
+    } else {
+        "About $days days left at this rate"
+    }
+    val forecastPending = if (fa) "یک روز استفاده کافی است تا تخمین زده شود" else "One day of usage is needed to estimate"
 
     // --- misc -------------------------------------------------------------
     val unlimited = if (fa) "نامحدود" else "Unlimited"

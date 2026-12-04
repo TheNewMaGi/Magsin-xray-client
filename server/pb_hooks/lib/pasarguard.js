@@ -9,6 +9,9 @@ var MagsinError = $errors.MagsinError;
 
 var CACHE = {}; // key -> { expiresAt: ms, value: any }
 
+/** Panel wording for "this account is already connected elsewhere". */
+var DEVICE_LIMIT = /(device|concurrent|too many connection|ip limit|connection limit)/i;
+
 function cacheGet(key) {
     var entry = CACHE[key];
     if (!entry) return null;
@@ -151,6 +154,18 @@ function fetchPanel(url) {
             429,
             "panel_rate_limited",
             "درخواست‌های بیش از حد. چند لحظه صبر کنید.",
+            detail
+        );
+    }
+
+    // A rejected second simultaneous connection is not a panel outage: the
+    // account is open on another device. Without this mapping the user got the
+    // generic "could not connect" and assumed the config was broken.
+    if (status >= 400 && status < 500 && DEVICE_LIMIT.test(snippet)) {
+        throw new MagsinError(
+            409,
+            "device_limit",
+            "این حساب روی دستگاه دیگری متصل است. اتصال دیگر را قطع کنید یا با پشتیبانی تماس بگیرید.",
             detail
         );
     }

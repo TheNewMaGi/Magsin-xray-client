@@ -1,3 +1,5 @@
+import java.io.File
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -15,8 +17,11 @@ android {
         applicationId = "com.magsin.vpn"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        // Bumped for every published build: the in-app update check compares
+        // this code with /api/magsin/app-version. Override at build time with
+        // MAGSIN_VERSION_CODE / MAGSIN_VERSION_NAME.
+        versionCode = (System.getenv("MAGSIN_VERSION_CODE") ?: "2").toIntOrNull() ?: 2
+        versionName = System.getenv("MAGSIN_VERSION_NAME") ?: "1.1.0"
 
         vectorDrawables.useSupportLibrary = true
 
@@ -45,18 +50,40 @@ android {
         }
     }
 
+    // Release builds are signed from a keystore kept OUTSIDE the repository
+    // (see tools/make-keystore.sh). Without it the release APK is unsigned,
+    // which is fine for a local build but cannot be installed over an existing
+    // app - and an update must keep the same signing key or Android refuses it.
+    val keystorePath = System.getenv("MAGSIN_KEYSTORE")
+    val hasKeystore = !keystorePath.isNullOrBlank() && File(keystorePath).exists()
+
+    signingConfigs {
+        if (hasKeystore) {
+            create("release") {
+                storeFile = File(keystorePath)
+                storePassword = System.getenv("MAGSIN_KEYSTORE_PASSWORD") ?: ""
+                keyAlias = System.getenv("MAGSIN_KEY_ALIAS") ?: "magsin"
+                keyPassword = System.getenv("MAGSIN_KEY_PASSWORD")
+                    ?: System.getenv("MAGSIN_KEYSTORE_PASSWORD") ?: ""
+            }
+        }
+    }
+
     buildTypes {
         debug {
             isMinifyEnabled = false
             applicationIdSuffix = ".debug"
         }
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro",
-            )
+            // No R8 yet: the Xray core loads native code and JNA through
+            // reflection and the release path has never been run on a device.
+            // Shipping a shrunk build that cannot load core is worse than a
+            // larger APK.
+            isMinifyEnabled = false
+            isShrinkResources = false
+            if (hasKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

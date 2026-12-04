@@ -76,6 +76,24 @@ data class OkResponse(
     @SerializedName("ok") val ok: Boolean = true,
 )
 
+// --- /api/magsin/app-version ------------------------------------------------
+
+data class AppVersionResponse(
+    @SerializedName("version_code") val versionCode: Int = 0,
+    @SerializedName("version_name") val versionName: String = "",
+    @SerializedName("url") val url: String = "",
+    @SerializedName("notes") val notes: String? = null,
+)
+
+// --- /api/magsin/event ------------------------------------------------------
+
+data class EventRequest(
+    @SerializedName("type") val type: String,
+    @SerializedName("app_version") val appVersion: String = "",
+    @SerializedName("device") val device: String = "",
+    @SerializedName("detail") val detail: String = "",
+)
+
 // --- Errors -----------------------------------------------------------------
 
 data class ApiErrorResponse(

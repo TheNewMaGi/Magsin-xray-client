@@ -1,14 +1,23 @@
 package com.magsin.vpn.ui.account
 
+import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.magsin.vpn.BuildConfig
 import com.magsin.vpn.data.prefs.AppLanguage
 import com.magsin.vpn.data.prefs.AppSettings
 import com.magsin.vpn.data.prefs.ThemeMode
+import com.magsin.vpn.data.repo.AppUpdate
 import com.magsin.vpn.data.repo.AuthRepository
 import com.magsin.vpn.data.repo.SubscriptionRepository
+import com.magsin.vpn.data.repo.UpdateRepository
 import com.magsin.vpn.domain.model.MagsinError
+import com.magsin.vpn.domain.model.ServerConfig
 import com.magsin.vpn.domain.model.Subscription
+import com.magsin.vpn.vpn.FragmentMode
+import com.magsin.vpn.vpn.TunnelDiagnostics
+import com.magsin.vpn.vpn.VpnFailure
+import com.magsin.vpn.vpn.VpnManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -30,6 +39,8 @@ class AccountViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val subscriptionRepository: SubscriptionRepository,
     private val appSettings: AppSettings,
+    private val updateRepository: UpdateRepository,
+    private val vpnManager: VpnManager,
 ) : ViewModel() {
 
     val subscription: StateFlow<Subscription?> = subscriptionRepository.subscription
@@ -41,11 +52,21 @@ class AccountViewModel @Inject constructor(
 
     val killSwitch: StateFlow<Boolean> = appSettings.killSwitch
 
+    val blockIpv6: StateFlow<Boolean> = appSettings.blockIpv6
+
+    val fragmentMode: StateFlow<FragmentMode> = appSettings.fragmentMode
+
     val splitPackages: StateFlow<Set<String>> = appSettings.splitPackages
 
     val themeMode: StateFlow<ThemeMode> = appSettings.themeMode
 
     val language: StateFlow<AppLanguage> = appSettings.language
+
+    val update: StateFlow<AppUpdate?> = updateRepository.update
+
+    val activeServer: StateFlow<ServerConfig?> = vpnManager.activeServer
+
+    val lastError: StateFlow<VpnFailure?> = vpnManager.lastError
 
     private val _passwordState = MutableStateFlow(PasswordChangeState())
     val passwordState: StateFlow<PasswordChangeState> = _passwordState.asStateFlow()
@@ -60,9 +81,31 @@ class AccountViewModel @Inject constructor(
 
     fun setKillSwitch(enabled: Boolean) = appSettings.setKillSwitch(enabled)
 
+    fun setBlockIpv6(enabled: Boolean) = appSettings.setBlockIpv6(enabled)
+
+    fun setFragmentMode(mode: FragmentMode) = appSettings.setFragmentMode(mode)
+
     fun setThemeMode(mode: ThemeMode) = appSettings.setThemeMode(mode)
 
     fun setLanguage(language: AppLanguage) = appSettings.setLanguage(language)
+
+    /**
+     * Redacted connection report for the share sheet. It contains stage names,
+     * protocol/host/port and the last error - never a link, UUID or password.
+     */
+    fun diagnosticsReport(): String = TunnelDiagnostics.report(
+        appVersion = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+        device = "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
+        serverName = activeServer.value?.name,
+        protocol = activeServer.value?.protocol,
+        lastError = lastError.value?.let { failure ->
+            listOfNotNull(failure.code, failure.detail).joinToString(": ")
+        },
+    )
+
+    fun checkForUpdate() {
+        viewModelScope.launch { updateRepository.check(force = true) }
+    }
 
     fun changePassword(current: String, new: String) {
         if (_passwordState.value.submitting) return

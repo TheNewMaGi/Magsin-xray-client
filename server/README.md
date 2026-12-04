@@ -63,12 +63,23 @@ fallback pair for this panel.
 | GET | `/api/magsin/me` | token | Subscription state |
 | GET | `/api/magsin/configs` | token | Structured config list |
 | POST | `/api/magsin/password` | token | Change the caller's own password (`current_password`, `new_password`) |
+| POST | `/api/magsin/event` | token | One support signal per type (`connected`, `configs_ok`, `connect_failed`) |
+| GET | `/api/magsin/app-version` | – | Latest app `version_code` / `version_name` / `url` for the in-app update check |
+| GET | `/api/magsin/admin/user-status?username=` | superuser | App login + last events + live panel state, for support |
 | GET | `/api/magsin/status` | – | Liveness probe |
 
 Errors are `{ "error": "<code>", "message": "<Persian copy>" }` with codes:
 `account_disabled`, `subscription_missing`, `subscription_inactive`,
 `subscription_exhausted`, `subscription_not_found`, `panel_unreachable`,
-`panel_rate_limited`, `internal_error`.
+`panel_rate_limited`, `device_limit`, `internal_error`.
+
+`device_limit` means the panel refused a second simultaneous connection for
+the account (the app shows "already connected on another device" instead of a
+generic connect failure).
+
+Support signals live in the `magsin_events` collection: one row per
+(user, type) with the latest timestamp, app version and device model. No
+address, link or credential is stored, and no client rule can read it.
 
 Both `/me` and `/configs` send `Cache-Control: no-store`, and panel responses are
 cached server-side for `MAGSIN_CACHE_TTL` seconds (default 60) so a phone polling
