@@ -15,6 +15,7 @@ class XrayConfigBuilderTest {
         flow: String = "",
         transport: String = "tcp",
         security: String = "tls",
+        headerType: String = "none",
     ) = XrayProfile(
         protocol = protocol,
         address = "example.com",
@@ -26,6 +27,7 @@ class XrayConfigBuilderTest {
         encryption = encryption,
         transport = transport,
         security = security,
+        headerType = headerType,
         sni = "cdn.example.com",
         host = "cdn.example.com",
         path = "/path",
@@ -89,6 +91,35 @@ class XrayConfigBuilderTest {
         val settings = stream.getJSONObject("xhttpSettings")
         assertEquals("/path", settings.getString("path"))
         assertEquals("cdn.example.com", settings.getString("host"))
+    }
+
+    @Test
+    fun `tcp tunnel emits http header settings`() {
+        val stream = outbound(
+            XrayConfigBuilder.build(
+                profile(protocol = "vmess", transport = "tcp", security = "none", headerType = "http"),
+            ),
+        ).getJSONObject("streamSettings")
+
+        assertEquals("tcp", stream.getString("network"))
+        val header = stream.getJSONObject("tcpSettings").getJSONObject("header")
+        assertEquals("http", header.getString("type"))
+        val request = header.getJSONObject("request")
+        assertEquals("/path", request.getJSONArray("path").getString(0))
+        assertEquals(
+            "cdn.example.com",
+            request.getJSONObject("headers").getJSONArray("Host").getString(0),
+        )
+    }
+
+    @Test
+    fun `plain tcp emits no tcpSettings`() {
+        val stream = outbound(
+            XrayConfigBuilder.build(profile(transport = "tcp", security = "none")),
+        ).getJSONObject("streamSettings")
+
+        assertEquals("tcp", stream.getString("network"))
+        assertFalse(stream.has("tcpSettings"))
     }
 
     @Test

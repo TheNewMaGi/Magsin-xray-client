@@ -24,6 +24,13 @@ data class XrayProfile(
     val alterId: Int = 0,
     val transport: String = "tcp",
     val security: String = "none",
+    /**
+     * TCP header obfuscation ("none", "http", "srtp"). VMess/VLESS links put
+     * this in `type`/`headerType`: a "tcp" link with `type=http` is a TCP tunnel
+     * wrapped in HTTP headers, and sending raw TCP makes it connect but carry
+     * no traffic.
+     */
+    val headerType: String = "none",
     val sni: String = "",
     val host: String = "",
     val path: String = "",
@@ -74,6 +81,7 @@ object ShareLink {
             encryption = params["encryption"]?.takeIf { it.isNotBlank() } ?: "none",
             transport = normalizeTransport(params["type"]),
             security = normalizeSecurity(params["security"]),
+            headerType = normalizeHeaderType(params["headerType"]),
             sni = params["sni"] ?: params["peer"].orEmpty(),
             host = params["host"].orEmpty(),
             path = params["path"].orEmpty(),
@@ -165,6 +173,10 @@ object ShareLink {
                     "tls", "reality" -> tls
                     else -> "none"
                 },
+                // In the VMess v2 payload `type` is the TCP header obfuscation,
+                // not the transport (`net`). Panels ship tunnels as
+                // `net=tcp` + `type=http`, which needs tcpSettings.
+                headerType = normalizeHeaderType(obj.optString("type")),
                 sni = obj.optString("sni"),
                 host = obj.optString("host"),
                 path = obj.optString("path"),
@@ -273,6 +285,12 @@ object ShareLink {
         "vless" -> profile.security != "none" ||
             (!profile.encryption.equals("none", ignoreCase = true) && profile.encryption.isNotBlank())
         else -> true
+    }
+
+    private fun normalizeHeaderType(value: String?): String = when (value?.lowercase()) {
+        "http" -> "http"
+        "srtp" -> "srtp"
+        else -> "none"
     }
 
     private fun normalizeSecurity(value: String?, defaultTls: Boolean = false): String =

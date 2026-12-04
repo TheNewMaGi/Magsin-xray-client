@@ -92,6 +92,38 @@ class ShareLinkTest {
     }
 
     @Test
+    fun `vmess tcp tunnel keeps its http header obfuscation`() {
+        // Real panel link for a "Tunnel" config: net=tcp, type=http.
+        val json = """{"v":"2","ps":"Tunnel 1","add":"tpc.example.com","port":8093,"id":"uuid-1","aid":"0","net":"tcp","type":"http","path":"/","scy":"auto"}"""
+
+        val profile = requireNotNull(ShareLink.parse("vmess://" + b64(json)))
+
+        assertEquals("tcp", profile.transport)
+        assertEquals("http", profile.headerType)
+        assertEquals("/", profile.path)
+    }
+
+    @Test
+    fun `vmess tcp without a header type stays plain tcp`() {
+        val json = """{"v":"2","add":"a.example.com","port":"443","id":"uuid-1","net":"tcp"}"""
+
+        val profile = requireNotNull(ShareLink.parse("vmess://" + b64(json)))
+
+        assertEquals("tcp", profile.transport)
+        assertEquals("none", profile.headerType)
+    }
+
+    @Test
+    fun `vless headerType is parsed`() {
+        val profile = requireNotNull(
+            ShareLink.parse("vless://u@example.com:80?type=tcp&headerType=http&path=%2Fh&host=a.example.com"),
+        )
+
+        assertEquals("tcp", profile.transport)
+        assertEquals("http", profile.headerType)
+    }
+
+    @Test
     fun `trojan defaults to tls and keeps the password`() {
         val link = "trojan://secret@tr.example.com:443?type=ws&path=%2Ft#Trojan"
 

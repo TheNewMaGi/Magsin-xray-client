@@ -170,6 +170,31 @@ object XrayConfigBuilder {
         return outbound
     }
 
+    private fun tcpHeaderSettings(profile: XrayProfile): JSONObject {
+        val header = JSONObject().put("type", profile.headerType)
+
+        if (profile.headerType == "http") {
+            header.put(
+                "request",
+                JSONObject()
+                    .put("version", "1.1")
+                    .put("method", "GET")
+                    .put("path", JSONArray().put(profile.path.ifBlank { "/" }))
+                    .put(
+                        "headers",
+                        JSONObject().put(
+                            // The Host header decides which vhost the server
+                            // answers as, so it must match the link, not the IP.
+                            "Host",
+                            JSONArray().put(profile.host.ifBlank { profile.address }),
+                        ),
+                    ),
+            )
+        }
+
+        return JSONObject().put("header", header)
+    }
+
     private fun streamSettings(profile: XrayProfile): JSONObject {
         val stream = JSONObject().put("network", profile.transport)
 
@@ -204,6 +229,14 @@ object XrayConfigBuilder {
         }
 
         when (profile.transport) {
+            // Bare TCP sends the proxy protocol as-is. A link with
+            // headerType=http/srtp is not bare: the server expects each frame
+            // dressed as an HTTP request (VMess "Tunnel" configs), so omitting
+            // tcpSettings makes the tunnel connect and then carry nothing.
+            "tcp" -> if (profile.headerType == "http" || profile.headerType == "srtp") {
+                stream.put("tcpSettings", tcpHeaderSettings(profile))
+            }
+
             "ws" -> stream.put(
                 "wsSettings",
                 JSONObject().apply {
