@@ -65,6 +65,9 @@ function resolveUrls(subUrl) {
         if (!token) return null;
         return {
             token: token,
+            // Every panel version serves the subscription itself; it is the
+            // fallback when /info is missing or answers with an error.
+            base: base,
             info: base + "/info",
             links: base + "/links",
             raw: base + "/raw",
@@ -83,6 +86,7 @@ function resolveUrls(subUrl) {
 
     return {
         token: bareToken,
+        base: prefix,
         info: prefix + "/info",
         links: prefix + "/links",
         raw: prefix + "/raw",
@@ -109,43 +113,103 @@ function fetchPanel(url) {
     var status = res.statusCode || 0;
     if (status < 0) status = 0;
 
+    if (status >= 200 && status < 300) return res;
+
+    // Keep the status and a short body excerpt: "502 panel_error" alone cannot
+    // be acted on, while "status 404 ... body={"detail":"Not Found"}" points
+    // straight at the wrong subscription path on the panel.
+    var snippet = bodyToString(res).replace(/\s+/g, " ").replace(/^\s+|\s+$/g, "").slice(0, 200);
+    var detail = "status " + status + " for " + url + (snippet ? " body: " + snippet : "");
+    console.error("magsin: panel answered " + detail);
+
     if (status === 401 || status === 403) {
         throw new MagsinError(
             502,
             "panel_auth_error",
-            "خطای پیکربندی سرویس اشتراک. با پشتیبانی تماس بگیرید."
+            "خطای پیکربندی سرویس اشتراک. با پشتیبانی تماس بگیرید.",
+            detail
         );
     }
     if (status === 404) {
         throw new MagsinError(
             404,
             "subscription_not_found",
-            "اشتراک شما در پنل یافت نشد. با پشتیبانی تماس بگیرید."
+            "اشتراک شما در پنل یافت نشد. با پشتیبانی تماس بگیرید.",
+            detail
         );
     }
     if (status === 406) {
         throw new MagsinError(
             403,
             "subscription_blocked",
-            "دسترسی این اشتراک مسدود شده است. با پشتیبانی تماس بگیرید."
+            "دسترسی این اشتراک مسدود شده است. با پشتیبانی تماس بگیرید.",
+            detail
         );
     }
     if (status === 429) {
         throw new MagsinError(
             429,
             "panel_rate_limited",
-            "درخواست‌های بیش از حد. چند لحظه صبر کنید."
-        );
-    }
-    if (status < 200 || status >= 300) {
-        throw new MagsinError(
-            502,
-            "panel_error",
-            "سرویس اشتراک پاسخ معتبری نداد. لطفاً بعداً تلاش کنید."
+            "درخواست‌های بیش از حد. چند لحظه صبر کنید.",
+            detail
         );
     }
 
-    return res;
+    throw new MagsinError(
+        502,
+        "panel_error",
+        "سرویس اشتراک پاسخ معتبری نداد. لطفاً بعداً تلاش کنید.",
+        detail
+    );
+}
+
+/** Reads one response header that the JSVM exposes as {name: [values]}. */
+function headerValue(res, name) {
+    var headers = res && res.headers;
+    if (!headers) return "";
+    var wanted = String(name).toLowerCase();
+    for (var key in headers) {
+        if (!Object.prototype.hasOwnProperty.call(headers, key)) continue;
+        if (String(key).toLowerCase() !== wanted) continue;
+        var value = headers[key];
+        if (value === null || value === undefined) return "";
+        if (typeof value.length === "number") return value.length > 0 ? String(value[0]) : "";
+        return String(value);
+    }
+    return "";
+}
+
+/**
+ * Parses the `Subscription-Userinfo` header panels send with the subscription
+ * itself: `upload=0; download=1024; total=2048; expire=1700000000`.
+ */
+function parseUserInfoHeader(text) {
+    var out = { seen: false, upload: null, download: null, total: null, expire: null };
+    var parts = String(text || "").split(";");
+    for (var i = 0; i < parts.length; i++) {
+        var pair = parts[i].split("=");
+        if (pair.length < 2) continue;
+        var key = pair[0].replace(/^\s+|\s+$/g, "").toLowerCase();
+        var value = toNumberOrNull(pair[1].replace(/^\s+|\s+$/g, ""));
+        if (value === null) continue;
+        if (key === "upload") out.upload = value;
+        else if (key === "download") out.download = value;
+        else if (key === "total") out.total = value;
+        else if (key === "expire") out.expire = value;
+        else continue;
+        out.seen = true;
+    }
+    return out;
+}
+
+/** True when another panel endpoint could still answer this request. */
+function isRecoverable(err) {
+    if (!$errors.isMagsinError(err)) return false;
+    return (
+        err.code === "panel_error" ||
+        err.code === "subscription_not_found" ||
+        err.code === "panel_bad_payload"
+    );
 }
 
 /**
@@ -199,6 +263,53 @@ var STATUS_BLOCK_REASON = {
 };
 
 /**
+ * Builds the single subscription shape the API returns, from either the /info
+ * payload (used_traffic + data_limit) or the `Subscription-Userinfo` header
+ * values (upload + download + total). One place, so both paths agree on the
+ * remaining-quota and expiry maths.
+ */
+function makeInfo(payload, fallbackUsername) {
+    var used = toNumberOrNull(payload.used_traffic);
+    if (used === null) {
+        used =
+            (toNumberOrNull(payload.upload) || 0) +
+            (toNumberOrNull(payload.download) || 0);
+    }
+
+    var dataLimit = toNumberOrNull(payload.data_limit);
+    if (dataLimit === null) dataLimit = toNumberOrNull(payload.total);
+    if (dataLimit !== null && dataLimit <= 0) dataLimit = null; // 0 == unlimited
+
+    var expireAt = parseExpire(payload.expire);
+    var status = String(payload.status || "active");
+
+    var blockReason = STATUS_BLOCK_REASON[status] || null;
+    // Belt and braces: also derive state from the numbers.
+    if (!blockReason && expireAt && expireAt * 1000 <= Date.now()) {
+        blockReason = "expired";
+    }
+    if (!blockReason && dataLimit !== null && used >= dataLimit) {
+        blockReason = "limited";
+    }
+
+    return {
+        username: String(payload.username || fallbackUsername || ""),
+        status: status,
+        used_traffic: used,
+        lifetime_used_traffic: toNumberOrNull(payload.lifetime_used_traffic) || used,
+        data_limit: dataLimit,
+        expire_at: expireAt ? new Date(expireAt * 1000).toISOString() : null,
+        expire_timestamp: expireAt,
+        days_left: daysUntil(expireAt),
+        online_at: payload.online_at || null,
+        group_names: payload.group_names || [],
+        can_connect: blockReason === null,
+        block_reason: blockReason,
+        cached: false,
+    };
+}
+
+/**
  * GET {sub}/info -> SubscriptionUserResponse
  * Fields used: username, status, used_traffic, lifetime_used_traffic,
  * data_limit, expire, online_at, group_names.
@@ -224,50 +335,77 @@ function getSubscriptionInfo(subUrl, options) {
         }
     }
 
-    var res = fetchPanel(urls.info);
-    var payload = res.json;
+    var infoError = null;
+    var payload = null;
 
-    if (!payload || typeof payload !== "object") {
-        throw new MagsinError(
+    try {
+        payload = fetchPanel(urls.info).json;
+        if (!payload || typeof payload !== "object") payload = null;
+    } catch (err) {
+        infoError = err;
+    }
+
+    if (payload) {
+        var info = makeInfo(payload, urls.token);
+        cacheSet(cacheKey, info, $config.cacheTtl());
+        return info;
+    }
+
+    if (!infoError) {
+        infoError = new MagsinError(
             502,
             "panel_bad_payload",
             "پاسخ سرویس اشتراک قابل خواندن نبود. لطفاً بعداً تلاش کنید."
         );
     }
 
-    var used = toNumberOrNull(payload.used_traffic) || 0;
-    var dataLimit = toNumberOrNull(payload.data_limit);
-    if (dataLimit !== null && dataLimit <= 0) dataLimit = null; // 0 == unlimited
-    var expireAt = parseExpire(payload.expire);
-    var status = String(payload.status || "unknown");
+    // Some panel builds do not mount /info (or answer it with an error). The
+    // subscription URL itself is served by every version and carries the quota
+    // in the `Subscription-Userinfo` header, so it is tried before giving up.
+    if (isRecoverable(infoError)) {
+        try {
+            var baseRes = fetchPanel(urls.base);
+            var headerText = headerValue(baseRes, "Subscription-Userinfo");
+            var fromHeader = headerText ? parseUserInfoHeader(headerText) : null;
 
-    var blockReason = STATUS_BLOCK_REASON[status] || null;
-    // Belt and braces: also derive state from the numbers.
-    if (!blockReason && expireAt && expireAt * 1000 <= Date.now()) {
-        blockReason = "expired";
+            if (fromHeader && fromHeader.seen) {
+                var headerInfo = makeInfo(
+                    {
+                        username: urls.token,
+                        used_traffic:
+                            (fromHeader.upload || 0) + (fromHeader.download || 0),
+                        data_limit: fromHeader.total,
+                        expire: fromHeader.expire,
+                    },
+                    urls.token
+                );
+                cacheSet(cacheKey, headerInfo, $config.cacheTtl());
+                return headerInfo;
+            }
+
+            var baseJson = baseRes.json;
+            if (
+                baseJson &&
+                typeof baseJson === "object" &&
+                (baseJson.status !== undefined ||
+                    baseJson.data_limit !== undefined ||
+                    baseJson.expire !== undefined)
+            ) {
+                var jsonInfo = makeInfo(baseJson, urls.token);
+                cacheSet(cacheKey, jsonInfo, $config.cacheTtl());
+                return jsonInfo;
+            }
+        } catch (err) {
+            console.error(
+                "magsin: subscription fallback failed for " +
+                    urls.base +
+                    ": " +
+                    (err && err.message ? err.message : String(err))
+            );
+        }
     }
-    if (!blockReason && dataLimit !== null && used >= dataLimit) {
-        blockReason = "limited";
-    }
 
-    var info = {
-        username: String(payload.username || ""),
-        status: status,
-        used_traffic: used,
-        lifetime_used_traffic: toNumberOrNull(payload.lifetime_used_traffic) || used,
-        data_limit: dataLimit,
-        expire_at: expireAt ? new Date(expireAt * 1000).toISOString() : null,
-        expire_timestamp: expireAt,
-        days_left: daysUntil(expireAt),
-        online_at: payload.online_at || null,
-        group_names: payload.group_names || [],
-        can_connect: blockReason === null,
-        block_reason: blockReason,
-        cached: false,
-    };
-
-    cacheSet(cacheKey, info, $config.cacheTtl());
-    return info;
+    throw infoError;
 }
 
 function splitLines(text) {
@@ -355,14 +493,25 @@ function getSubscriptionLinks(subUrl, options) {
 
     var body = null;
     var firstError = null;
-    var candidates = [urls.links, urls.raw];
+    // /links and /raw are Marzban-era routes; the bare subscription URL is the
+    // one route every panel version serves, and extractLinks() already handles
+    // its base64/plain/JSON shapes.
+    var candidates = [urls.links, urls.raw, urls.base];
 
     for (var i = 0; i < candidates.length; i++) {
         try {
             body = bodyToString(fetchPanel(candidates[i]));
             break;
         } catch (err) {
-            if (!firstError) firstError = err;
+            // A 404 on /links is expected on some builds, so it must not hide a
+            // more useful error when every endpoint fails.
+            if (
+                !firstError ||
+                (firstError.code === "subscription_not_found" &&
+                    err.code !== "subscription_not_found")
+            ) {
+                firstError = err;
+            }
         }
     }
 

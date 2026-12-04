@@ -277,9 +277,16 @@ The container — not the host — must be able to reach `PG_BASE_URL`. Every
 attempt is logged with the transport reason:
 
 ```bash
-docker logs --tail 50 magsin-pocketbase | grep 'panel fetch failed'
+docker logs --tail 80 magsin-pocketbase | grep -E 'panel fetch failed|panel answered status|subscription fallback'
 # e.g. magsin: panel fetch failed https://w2.awdns.ir:2083/sub/TOKEN/info: dial tcp ...: i/o timeout
+# e.g. magsin: panel answered status 404 for https://w2.awdns.ir:2083/sub/TOKEN/info body: {"detail":"Not Found"}
 ```
+
+A `panel answered status ...` line means the connection is fine and the panel
+rejected that particular route. The client then falls back to the subscription
+URL itself (`/sub/TOKEN`, whose `Subscription-Userinfo` header carries the
+quota) and to the bare subscription body for the configs, so a panel that does
+not mount `/info`, `/links` or `/raw` still works.
 
 All panel calls go through `pb_hooks/lib/panelhttp.js`, which
 
