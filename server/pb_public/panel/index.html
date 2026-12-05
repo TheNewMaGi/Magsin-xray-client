@@ -51,7 +51,8 @@
     <section id="panel-view" class="hidden">
       <div class="shell">
         <!-- ---------- sidebar ---------- -->
-        <aside class="sidebar">
+        <div class="side-backdrop" id="side-backdrop" aria-hidden="true"></div>
+        <aside class="sidebar" id="sidebar">
           <div class="side-brand">
             <div class="logo sm">M</div>
             <div class="side-brand-text">
@@ -101,6 +102,9 @@
         <!-- ---------- main ---------- -->
         <main class="main-area">
           <header class="topbar">
+            <button class="icon-btn menu-toggle" id="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="Menu">
+              <span aria-hidden="true">☰</span>
+            </button>
             <div class="topbar-title">
               <strong id="pane-title">آمار</strong>
               <span class="muted tiny" id="pane-sub">نمای کلی کاربران و اشتراک‌ها</span>
@@ -270,7 +274,7 @@
                           <option value="10" data-i18n="length.10">۱۰ کاراکتر</option>
                         </select>
                       </label>
-                      <label class="field">
+                      <label class="field span-2">
                         <span><span data-i18n="form.note">یادداشت</span> <em data-i18n="form.optional">اختیاری</em></span>
                         <input id="f-note" type="text" maxlength="200" placeholder="—" />
                       </label>
@@ -588,6 +592,7 @@
         </label>
 
         <p id="edit-error" class="error hidden"></p>
+        <p class="hint" data-i18n="edit.revokeHint">با بازنشانی، لینک ساب قبلی فورا از کار می‌افتد و یک لینک تازه ساخته می‌شود. کاربر باید از لینک جدید استفاده کند.</p>
 
         <div class="edit-actions">
           <button class="btn ghost sm" id="edit-revoke" type="button" data-i18n="edit.revoke">لینک ساب جدید</button>
@@ -596,7 +601,6 @@
             <button class="btn primary sm" id="edit-save" type="button" data-i18n="edit.save">ذخیره</button>
           </div>
         </div>
-        <p class="hint" data-i18n="edit.revokeHint">با بازنشانی، لینک ساب قبلی فورا از کار می‌افتد و یک لینک تازه ساخته می‌شود. کاربر باید از لینک جدید استفاده کند.</p>
       </div>
     </div>
 

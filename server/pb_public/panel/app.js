@@ -1154,7 +1154,8 @@
     track.appendChild(fill);
 
     wrap.appendChild(text);
-    wrap.appendChild(track);
+    // An unlimited plan has no meaningful percentage, so skip the empty track.
+    if (limit > 0) wrap.appendChild(track);
     return cell(t("field.usage"), wrap);
   }
 
@@ -1548,6 +1549,7 @@
         $("e-lock").checked = !!user.is_locked;
         setRevokeArmed(false);
         $("edit-modal").classList.remove("hidden");
+        syncBodyLock();
         $("e-gb").focus();
       })
       .catch(function (err) {
@@ -1559,6 +1561,7 @@
     state.edit = null;
     clearTimeout(revokeTimer);
     $("edit-modal").classList.add("hidden");
+    syncBodyLock();
   }
 
   /** Sends only the fields the admin actually changed. */
@@ -1657,12 +1660,20 @@
     pendingDelete = { username: username, id: id };
     paintModalText(pendingDelete);
     $("modal").classList.remove("hidden");
+    syncBodyLock();
     $("modal-confirm").focus();
   }
 
   function closeModal() {
     pendingDelete = null;
     $("modal").classList.add("hidden");
+    syncBodyLock();
+  }
+
+  /** Keeps the page behind a dialog from scrolling on phones. */
+  function syncBodyLock() {
+    var open = !$("modal").classList.contains("hidden") || !$("edit-modal").classList.contains("hidden");
+    document.body.classList.toggle("modal-open", open);
   }
 
   function confirmDelete() {
@@ -1727,6 +1738,7 @@
     if (PANES.indexOf(name) === -1) name = "stats";
     state.pane = name;
     sessionStorage.setItem(PANE_KEY, name);
+    setDrawer(false);
 
     PANES.forEach(function (key) {
       var pane = $("pane-" + key);
@@ -1788,6 +1800,18 @@
   }
 
   // --- wiring -------------------------------------------------------------
+
+  /** Off-canvas sidebar on phones; a no-op on desktop. */
+  function setDrawer(open) {
+    var sidebar = $("sidebar");
+    var backdrop = $("side-backdrop");
+    var toggle = $("menu-toggle");
+    if (!sidebar || !backdrop || !toggle) return;
+    sidebar.classList.toggle("open", open);
+    backdrop.classList.toggle("open", open);
+    toggle.setAttribute("aria-expanded", String(open));
+    document.body.classList.toggle("drawer-open", open);
+  }
 
   document.addEventListener("DOMContentLoaded", function () {
     applyI18n();
@@ -1863,6 +1887,16 @@
       link.addEventListener("click", function () {
         showPane(link.dataset.pane);
       });
+    });
+
+    $("menu-toggle").addEventListener("click", function () {
+      setDrawer(!$("sidebar").classList.contains("open"));
+    });
+    $("side-backdrop").addEventListener("click", function () {
+      setDrawer(false);
+    });
+    window.addEventListener("resize", function () {
+      if (window.innerWidth > 980) setDrawer(false);
     });
 
     // language & theme
@@ -1951,6 +1985,7 @@
       if (event.key !== "Escape") return;
       if (!$("edit-modal").classList.contains("hidden")) closeEdit();
       else if (!$("modal").classList.contains("hidden")) closeModal();
+      else if ($("sidebar").classList.contains("open")) setDrawer(false);
     });
 
     if (state.token) boot();
