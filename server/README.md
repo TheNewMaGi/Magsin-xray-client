@@ -137,14 +137,18 @@ Creating a customer is one form:
 | validity | 30/60/90/180/365 days, an exact date, or never |
 | group | PasarGuard group applied to the new user |
 
-The panel also has a **bulk** tab: pick a count (1–50), a username length and
-one plan, and it creates that many randomly named users, then shows the
-credentials with copy-all and a CSV download.
+The page is split into three tabs, and the last one you opened is remembered for
+the browser tab:
 
-The dashboard on top of the page shows totals (users, active, expiring within
-seven days, allocated quota), a fourteen day creation chart and the live panel
-state; the users table has a search box, per-row usage bars, status pills and
-copy-subscription/delete actions.
+| Tab | Contents |
+| --- | --- |
+| آمار | five KPIs (users, active, expiring in 7 days, allocated quota, new in 7 days), a status breakdown (paused, expired, no subscription, unlimited), two share meters, and the fourteen day creation chart |
+| کاربران | the users table (search, per-row usage bars, status pills, copy-subscription/delete) plus the create form with its **single** / **bulk** sub-tabs and the result cards |
+| تنظیمات | live panel state and version, group list and default group, subscription path, request timeout, cache TTL, fallback addresses, support link, which admin env keys are set, the app update channel and the session info |
+
+The bulk form takes a count (1–50), a username length and one plan, then shows
+the credentials with copy-all and a CSV download. The user list is loaded on
+demand (it does live panel lookups), so opening the panel only fetches stats.
 
 On submit `pb_hooks/lib/admin.js`:
 

@@ -5,12 +5,18 @@
 
   var API = "/api/magsin/admin";
   var TOKEN_KEY = "magsin_admin_token";
+  var PANE_KEY = "magsin_admin_pane";
+  var PANES = ["stats", "users", "settings"];
 
   var state = {
     token: sessionStorage.getItem(TOKEN_KEY) || "",
+    pane: sessionStorage.getItem(PANE_KEY) || "stats",
     meta: null,
+    metaAt: null,
     stats: null,
+    statsAt: null,
     users: [],
+    usersLoaded: false,
     total: 0,
     filter: "",
     bulkRows: [],
@@ -37,6 +43,7 @@
     day: "numeric",
   });
   var fullDateFormat = new Intl.DateTimeFormat("fa-IR", { dateStyle: "full" });
+  var timeFormat = new Intl.DateTimeFormat("fa-IR", { hour: "2-digit", minute: "2-digit" });
 
   function formatBytes(bytes) {
     var n = Number(bytes);
@@ -272,6 +279,154 @@
     banner.classList.toggle("hidden", messages.length === 0);
   }
 
+  // --- settings -----------------------------------------------------------
+
+  function renderSettings() {
+    var list = $("set-checks");
+    if (!list) return;
+
+    var meta = state.meta || {};
+    var runtime = meta.runtime || {};
+    var groups = meta.groups || [];
+    var configured = meta.configured || {};
+    var panel = (state.stats && state.stats.panel) || {};
+
+    var pill = $("set-panel-pill");
+    var pillText = pill.querySelector(".pill-text");
+    if (meta.panel_ok) {
+      pill.className = "pill good";
+      pillText.textContent = "متصل";
+    } else if (meta.panel_error) {
+      pill.className = "pill bad";
+      pillText.textContent = "خطا";
+    } else {
+      pill.className = "pill neutral";
+      pillText.textContent = "نامشخص";
+    }
+
+    $("set-version").textContent = panel.version || "—";
+    $("set-groups").textContent = groups.length
+      ? fa(numberFormat.format(groups.length)) + " گروه"
+      : "بدون گروه";
+
+    var defaultId = meta.defaults && meta.defaults.group_id;
+    var defaultGroup = null;
+    groups.forEach(function (group) {
+      if (String(group.id) === String(defaultId)) defaultGroup = group;
+    });
+    $("set-default-group").textContent = defaultGroup
+      ? defaultGroup.name || String(defaultGroup.id)
+      : "پیش‌فرض پنل";
+
+    var subPath = (meta.defaults && meta.defaults.sub_path) || "sub";
+    $("set-subpath").textContent = "/" + subPath + "/";
+    $("set-timeout").textContent =
+      typeof runtime.timeout_ms === "number" ? fa(runtime.timeout_ms) + " میلی‌ثانیه" : "—";
+    $("set-cache").textContent =
+      typeof runtime.cache_ttl === "number" ? fa(runtime.cache_ttl) + " ثانیه" : "—";
+    $("set-fallbacks").textContent = runtime.fallback_count
+      ? fa(runtime.fallback_count) + " آدرس"
+      : "ندارد";
+
+    var support = $("set-support");
+    if (runtime.support_url) {
+      support.textContent = runtime.support_url;
+      support.href = runtime.support_url;
+    } else {
+      support.textContent = "—";
+      support.removeAttribute("href");
+    }
+
+    var checks = [
+      {
+        label: "PG_ADMIN_USER / PG_ADMIN_PASS",
+        ok: !!configured.admin_credentials,
+        hint: "برای ساخت کاربر پاسارگارد",
+      },
+      {
+        label: "PG_ADMIN_TOKEN",
+        ok: !!configured.admin_token,
+        hint: "جایگزین یا مکمل ورود با یوزر و پس",
+      },
+      {
+        label: "PG_SUB_URL_TEMPLATE",
+        ok: !!configured.sub_template,
+        hint: "وقتی دامنهٔ سرویس ساب جداست",
+      },
+      {
+        label: "اتصال زنده به پنل",
+        ok: !!meta.panel_ok,
+        hint: meta.panel_error || (panel.version ? "نسخهٔ " + panel.version : "برقرار"),
+        okText: "برقرار",
+        badText: "قطع",
+      },
+    ];
+
+    list.innerHTML = "";
+    checks.forEach(function (check) {
+      var item = document.createElement("li");
+
+      var dot = document.createElement("span");
+      dot.className = "check-dot " + (check.ok ? "ok" : "bad");
+      item.appendChild(dot);
+
+      var body = document.createElement("div");
+      var name = document.createElement("strong");
+      name.textContent = check.label;
+      var hint = document.createElement("span");
+      hint.className = "muted tiny";
+      hint.textContent = check.hint;
+      body.appendChild(name);
+      body.appendChild(hint);
+      item.appendChild(body);
+
+      var status = document.createElement("span");
+      status.className = "pill " + (check.ok ? "good" : "bad");
+      var statusText = document.createElement("span");
+      statusText.className = "pill-text";
+      statusText.textContent = check.ok
+        ? check.okText || "تنظیم شده"
+        : check.badText || "تنظیم نشده";
+      status.appendChild(statusText);
+      item.appendChild(status);
+
+      list.appendChild(item);
+    });
+
+    var app = runtime.app || {};
+    var code = Number(app.version_code || 0);
+    var appPill = $("set-app-state");
+    var appText = appPill.querySelector(".pill-text");
+    if (code > 0) {
+      appPill.className = "pill good";
+      appText.textContent = "فعال";
+    } else {
+      appPill.className = "pill neutral";
+      appText.textContent = "غیرفعال";
+    }
+    $("set-app-code").textContent = code > 0 ? fa(code) : "۰";
+    $("set-app-name").textContent = app.version_name || "—";
+    $("set-app-url").textContent = app.apk_url || "تنظیم نشده";
+    $("set-app-notes").textContent = app.notes || "—";
+    $("set-app-copy").classList.toggle("hidden", !app.apk_url);
+
+    $("set-checked").textContent = state.metaAt
+      ? "آخرین بررسی: ساعت " + fa(timeFormat.format(new Date(state.metaAt)))
+      : "—";
+  }
+
+  function reloadMeta() {
+    return api("/meta")
+      .then(function (meta) {
+        state.meta = meta;
+        state.metaAt = Date.now();
+        renderMeta();
+      })
+      .catch(function (err) {
+        if (err.status !== 401) toast(err.message, true);
+      });
+  }
+
   // --- stats --------------------------------------------------------------
 
   function renderStats() {
@@ -298,6 +453,32 @@
 
     $("s-new").textContent = fa(numberFormat.format(totals.created_7d || 0));
     $("s-new-foot").textContent = fa(numberFormat.format(totals.created_30d || 0)) + " در ۳۰ روز";
+
+    // --- secondary breakdown --------------------------------------------
+    var userCount = Number(totals.users || 0);
+    function share(part) {
+      return userCount > 0 ? Math.round((Number(part || 0) / userCount) * 100) : 0;
+    }
+
+    $("s-paused").textContent = fa(numberFormat.format(totals.paused || 0));
+    $("s-paused-foot").textContent = fa(share(totals.paused)) + "٪ از کل";
+
+    $("s-expired").textContent = fa(numberFormat.format(totals.expired || 0));
+    $("s-expired-foot").textContent = fa(share(totals.expired)) + "٪ از کل";
+
+    $("s-nosub").textContent = fa(numberFormat.format(totals.without_subscription || 0));
+    $("s-nosub-foot").textContent = fa(share(totals.without_subscription)) + "٪ از کل";
+
+    $("s-unlimited").textContent = fa(numberFormat.format(totals.unlimited || 0));
+    $("s-unlimited-foot").textContent = fa(share(totals.unlimited)) + "٪ از کل";
+
+    var activeShare = share(totals.active);
+    $("m-active").textContent = fa(activeShare) + "٪";
+    $("m-active-fill").style.width = Math.min(100, activeShare) + "%";
+
+    var limitedShare = share(userCount - Number(totals.unlimited || 0));
+    $("m-quota").textContent = fa(limitedShare) + "٪ · " + formatBytes(totals.quota_bytes || 0);
+    $("m-quota-fill").style.width = Math.min(100, limitedShare) + "%";
 
     var series = stats.series || [];
     var max = 1;
@@ -338,13 +519,22 @@
       col.appendChild(label);
       chart.appendChild(col);
     });
+
+    var note = [];
+    var panel = stats.panel || {};
+    if (panel.ok) note.push("پنل متصل" + (panel.version ? " · نسخهٔ " + panel.version : ""));
+    else if (panel.error) note.push("پنل در دسترس نیست: " + panel.error);
+    if (state.statsAt) note.push("به‌روزرسانی ساعت " + fa(timeFormat.format(new Date(state.statsAt))));
+    $("stats-footnote").textContent = note.join(" · ") || "—";
   }
 
   function loadStats() {
     return api("/stats")
       .then(function (data) {
         state.stats = data;
+        state.statsAt = Date.now();
         renderStats();
+        renderSettings();
       })
       .catch(function (err) {
         if (err.status !== 401) console.error("stats failed", err);
@@ -496,9 +686,11 @@
       .then(function (data) {
         state.users = data.items || [];
         state.total = data.totalItems || state.users.length;
+        state.usersLoaded = true;
         renderUsers();
       })
       .catch(function (err) {
+        state.usersLoaded = false;
         if (err.status !== 401) toast(err.message, true);
       });
   }
@@ -752,14 +944,46 @@
     return api("/meta")
       .then(function (meta) {
         state.meta = meta;
+        state.metaAt = Date.now();
         renderMeta();
       })
       .catch(function (err) {
         if (err.status !== 401) toast(err.message, true);
       })
       .then(function () {
-        return Promise.all([loadStats(), loadUsers()]);
+        return loadStats();
+      })
+      .then(function () {
+        showPane(state.pane);
       });
+  }
+
+  /** Tab switching: one section visible at a time, restored per browser tab. */
+  function showPane(name) {
+    if (PANES.indexOf(name) === -1) name = "stats";
+    state.pane = name;
+    sessionStorage.setItem(PANE_KEY, name);
+
+    PANES.forEach(function (key) {
+      var pane = $("pane-" + key);
+      if (pane) pane.classList.toggle("hidden", key !== name);
+    });
+
+    var tabs = document.querySelectorAll(".nav-tabs .tab");
+    for (var i = 0; i < tabs.length; i++) {
+      var active = tabs[i].dataset.pane === name;
+      tabs[i].classList.toggle("active", active);
+      tabs[i].setAttribute("aria-selected", String(active));
+    }
+
+    // The user list is expensive (live panel lookups), so it loads on demand.
+    if (name === "users") ensureUsers();
+    if (name === "settings") renderSettings();
+  }
+
+  function ensureUsers() {
+    if (state.usersLoaded) return Promise.resolve();
+    return loadUsers();
   }
 
   function toggleTab(which) {
@@ -772,9 +996,10 @@
     $("pane-bulk").classList.toggle("hidden", single);
   }
 
-  function pingPanel() {
-    var button = $("btn-ping");
-    setLoading(button, true, "تست اتصال");
+  function pingPanel(trigger) {
+    var button = trigger || $("btn-ping");
+    if (button.disabled) return;
+    setLoading(button, true, button.textContent);
     api("/ping", { method: "POST" })
       .then(function (data) {
         toast(
@@ -860,6 +1085,13 @@
     });
     $("btn-bulk-csv").addEventListener("click", downloadBulkCsv);
 
+    // section tabs
+    document.querySelectorAll(".nav-tabs .tab").forEach(function (tab) {
+      tab.addEventListener("click", function () {
+        showPane(tab.dataset.pane);
+      });
+    });
+
     $("btn-refresh").addEventListener("click", function () {
       var button = $("btn-refresh");
       setLoading(button, true, "به‌روزرسانی");
@@ -869,7 +1101,40 @@
       });
     });
 
-    $("btn-ping").addEventListener("click", pingPanel);
+    $("btn-stats-refresh").addEventListener("click", function () {
+      var button = $("btn-stats-refresh");
+      setLoading(button, true, "به‌روزرسانی");
+      loadStats().then(function () {
+        setLoading(button, false, "به‌روزرسانی");
+      });
+    });
+
+    $("set-reload").addEventListener("click", function () {
+      var button = $("set-reload");
+      setLoading(button, true, "به‌روزرسانی");
+      Promise.all([reloadMeta(), loadStats()]).then(function () {
+        setLoading(button, false, "به‌روزرسانی");
+        toast("تنظیمات به‌روزرسانی شد");
+      });
+    });
+
+    $("set-ping").addEventListener("click", function () {
+      pingPanel($("set-ping"));
+    });
+
+    $("set-logout").addEventListener("click", function () {
+      signOut(false);
+      toast("خارج شدید");
+    });
+
+    $("set-app-copy").addEventListener("click", function () {
+      var app = (state.meta && state.meta.runtime && state.meta.runtime.app) || {};
+      if (app.apk_url) copyWithToast(app.apk_url, "لینک APK");
+    });
+
+    $("btn-ping").addEventListener("click", function () {
+      pingPanel();
+    });
 
     $("users-search").addEventListener("input", function () {
       state.filter = this.value;

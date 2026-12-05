@@ -304,6 +304,20 @@ function handleMeta(e) {
                 admin_credentials: !!($config.pgAdminUser() && $config.pgAdminPass()),
                 sub_template: !!$config.pgSubUrlTemplate(),
             },
+            // Read-only view of the non-secret settings, for the panel's
+            // settings tab. Never expose tokens, passwords or the panel URL.
+            runtime: {
+                timeout_ms: $config.pgTimeoutMs(),
+                cache_ttl: $config.cacheTtl(),
+                support_url: $config.supportUrl(),
+                fallback_count: $config.pgFallbackBaseUrls().length,
+                app: {
+                    version_code: $config.appVersionCode(),
+                    version_name: $config.appVersionName(),
+                    apk_url: $config.appApkUrl(),
+                    notes: $config.appNotes(),
+                },
+            },
         });
     } catch (err) {
         return fail(e, err);
