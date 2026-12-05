@@ -1,5 +1,8 @@
 package com.magsin.vpn.ui.account
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.animateColorAsState
@@ -24,13 +27,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.BugReport
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Password
+import androidx.compose.material.icons.filled.Redeem
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SupportAgent
@@ -63,6 +70,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.magsin.vpn.data.prefs.AppLanguage
@@ -99,6 +107,9 @@ fun AccountScreen(
     val killSwitch by viewModel.killSwitch.collectAsStateWithLifecycle()
     val autoReconnect by viewModel.autoReconnect.collectAsStateWithLifecycle()
     val reportState by viewModel.reportState.collectAsStateWithLifecycle()
+    val invite by viewModel.invite.collectAsStateWithLifecycle()
+    val inviteError by viewModel.inviteError.collectAsStateWithLifecycle()
+    val inviteRedeem by viewModel.inviteRedeem.collectAsStateWithLifecycle()
 
     val blockIpv6 by viewModel.blockIpv6.collectAsStateWithLifecycle()
     val fragmentMode by viewModel.fragmentMode.collectAsStateWithLifecycle()
@@ -106,6 +117,10 @@ fun AccountScreen(
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    LaunchedEffect(Unit) {
+        viewModel.loadInvite()
+    }
 
     LaunchedEffect(reportState.done) {
         if (reportState.done) {
@@ -121,6 +136,7 @@ fun AccountScreen(
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showSplitDialog by remember { mutableStateOf(false) }
     var showPasswordDialog by remember { mutableStateOf(false) }
+    var showInviteDialog by remember { mutableStateOf(false) }
     val passwordState by viewModel.passwordState.collectAsStateWithLifecycle()
 
     val username = viewModel.username() ?: s.noAccount
@@ -202,6 +218,123 @@ fun AccountScreen(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+        }
+
+        Spacer(Modifier.height(20.dp))
+
+        // --- invite friends ------------------------------------------------
+        SectionLabel(text = s.sectionInvite)
+        Spacer(Modifier.height(8.dp))
+
+        val inviteCode = invite?.code
+        val bonusGb = invite?.bonusGb ?: 3
+
+        SettingsGroup {
+            Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                Text(
+                    text = s.inviteTitle,
+                    color = MagsinTextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = inviteCode ?: "—",
+                        color = MagsinText,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 4.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (inviteCode != null) {
+                        PillLabel(text = s.inviteBonus(bonusGb), color = MagsinAccentSecondary)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = s.inviteHint(bonusGb),
+                    color = MagsinTextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (invite != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = s.inviteStats(invite!!.invites, invite!!.earnedGb),
+                        color = MagsinAccentLight,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+                if (inviteError != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = inviteError!!,
+                        color = MagsinDanger,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            GroupDivider()
+            SettingRow(
+                icon = Icons.Filled.ContentCopy,
+                title = s.inviteCopy,
+                tint = MagsinAccentLight,
+                onClick = {
+                    if (inviteCode != null) {
+                        val clipboard =
+                            context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        clipboard?.setPrimaryClip(ClipData.newPlainText("Magsin invite", inviteCode))
+                        Toast.makeText(context, s.inviteCopied, Toast.LENGTH_SHORT).show()
+                    }
+                },
+                trailing = {},
+            )
+            GroupDivider()
+            SettingRow(
+                icon = Icons.Filled.Share,
+                title = s.inviteShare,
+                tint = MagsinAccentSecondary,
+                onClick = {
+                    val info = invite
+                    if (info != null) {
+                        val text = info.link
+                            ?.let { s.inviteShareText(info.code, it, info.bonusGb) }
+                            ?: s.inviteShareCode(info.code, info.bonusGb)
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        runCatching {
+                            context.startActivity(Intent.createChooser(send, s.inviteShare))
+                        }
+                    }
+                },
+                trailing = {
+                    Text(
+                        text = s.inviteShareAction,
+                        color = MagsinAccentLight,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                },
+            )
+            GroupDivider()
+            SettingRow(
+                icon = Icons.Filled.Redeem,
+                title = s.inviteHaveCode,
+                subtitle = s.inviteRedeemHint,
+                tint = MagsinAccentLight,
+                onClick = {
+                    viewModel.resetInviteRedeemState()
+                    showInviteDialog = true
+                },
+                trailing = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MagsinTextSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                },
+            )
         }
 
         Spacer(Modifier.height(20.dp))
@@ -488,6 +621,17 @@ fun AccountScreen(
         SplitTunnelDialog(onDismiss = { showSplitDialog = false })
     }
 
+    if (showInviteDialog) {
+        RedeemInviteDialog(
+            state = inviteRedeem,
+            onSubmit = viewModel::redeemInvite,
+            onDismiss = {
+                showInviteDialog = false
+                viewModel.resetInviteRedeemState()
+            },
+        )
+    }
+
     if (showPasswordDialog) {
         ChangePasswordDialog(
             state = passwordState,
@@ -665,6 +809,100 @@ private fun PasswordField(
             cursorColor = MagsinAccentLight,
         ),
         modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+/** "I was invited" form: one code, one reward, validated on the server. */
+@Composable
+private fun RedeemInviteDialog(
+    state: InviteRedeemState,
+    onSubmit: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val s = strings
+    var code by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = { if (!state.submitting) onDismiss() },
+        containerColor = MagsinCardElevated,
+        title = {
+            Text(
+                text = s.inviteRedeemTitle,
+                color = MagsinText,
+                style = MaterialTheme.typography.titleLarge,
+            )
+        },
+        text = {
+            if (state.rewardGb != null) {
+                Text(
+                    text = s.inviteRedeemed(state.rewardGb!!),
+                    color = MagsinSuccess,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                Column {
+                    OutlinedTextField(
+                        value = code,
+                        onValueChange = { value ->
+                            code = value.uppercase().filter { it.isLetterOrDigit() }.take(16)
+                        },
+                        label = { Text(s.inviteCodeField) },
+                        singleLine = true,
+                        enabled = !state.submitting,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MagsinAccent,
+                            unfocusedBorderColor = MagsinBorder,
+                            focusedLabelColor = MagsinAccentLight,
+                            unfocusedLabelColor = MagsinTextSecondary,
+                            focusedTextColor = MagsinText,
+                            unfocusedTextColor = MagsinText,
+                            cursorColor = MagsinAccentLight,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        text = s.inviteRedeemHint,
+                        color = MagsinTextSecondary,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    val error = state.error
+                    if (error != null) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = error,
+                            color = MagsinDanger,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (state.rewardGb != null) {
+                TextButton(onClick = onDismiss) {
+                    Text(s.ok, color = MagsinAccentLight)
+                }
+            } else {
+                TextButton(
+                    onClick = { onSubmit(code) },
+                    enabled = code.length >= 4 && !state.submitting,
+                ) {
+                    Text(
+                        text = if (state.submitting) "…" else s.inviteRedeem,
+                        color = MagsinAccentLight,
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            if (state.rewardGb == null) {
+                TextButton(onClick = onDismiss) {
+                    Text(s.cancel, color = MagsinTextSecondary)
+                }
+            }
+        },
     )
 }
 

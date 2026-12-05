@@ -507,6 +507,32 @@ function updateUser(username, changes) {
 }
 
 /**
+ * Adds (or, with a negative delta, removes) quota on a panel user.
+ *
+ * Used by the referral program: a bonus is extra gigabytes on top of the
+ * current plan, not a new plan. `data_limit == 0` means unlimited, where
+ * adding GB is meaningless - the caller gets `unlimited: true` instead of an
+ * error so the invite can still be recorded.
+ *
+ * @returns {object} { unlimited, before, after }
+ */
+function shiftQuotaGb(username, gb) {
+    var GB = 1024 * 1024 * 1024;
+    var current = findPanelUser(username);
+    if (!current) {
+        throw panelError(404, "panel_user_missing", "کاربر در پنل پاسارگارد پیدا نشد.");
+    }
+
+    var before = Number(current.data_limit || 0);
+    if (!(before > 0)) return { unlimited: true, before: 0, after: 0 };
+
+    var after = before + Math.round(Number(gb || 0) * GB);
+    if (after < 1) after = 1;
+    updateUser(username, { dataLimit: after });
+    return { unlimited: false, before: before, after: after };
+}
+
+/**
  * Revokes the subscription token and returns the freshly issued link. The old
  * link stops working immediately; that is the point of a revoke.
  *
@@ -568,6 +594,7 @@ module.exports = {
     createUser: createUser,
     deleteUser: deleteUser,
     updateUser: updateUser,
+    shiftQuotaGb: shiftQuotaGb,
     revokeSubscription: revokeSubscription,
     findPanelUser: findPanelUser,
     listGroups: listGroups,

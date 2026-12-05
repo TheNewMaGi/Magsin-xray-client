@@ -6,8 +6,11 @@ import com.magsin.vpn.data.remote.dto.ChangePasswordRequest
 import com.magsin.vpn.data.remote.dto.AppVersionResponse
 import com.magsin.vpn.data.remote.dto.ConfigsResponse
 import com.magsin.vpn.data.remote.dto.EventRequest
+import com.magsin.vpn.data.remote.dto.InviteResponse
 import com.magsin.vpn.data.remote.dto.MeResponse
 import com.magsin.vpn.data.remote.dto.OkResponse
+import com.magsin.vpn.data.remote.dto.RedeemInviteRequest
+import com.magsin.vpn.data.remote.dto.RedeemInviteResponse
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.POST
@@ -45,4 +48,12 @@ interface PocketBaseApi {
      */
     @POST("api/magsin/event")
     suspend fun postEvent(@Body body: EventRequest): OkResponse
+
+    /** The signed-in user's referral code and how many people used it. */
+    @GET("api/magsin/invite")
+    suspend fun invite(): InviteResponse
+
+    /** Redeems a friend's code once; the server rewards both sides. */
+    @POST("api/magsin/invite/redeem")
+    suspend fun redeemInvite(@Body body: RedeemInviteRequest): RedeemInviteResponse
 }

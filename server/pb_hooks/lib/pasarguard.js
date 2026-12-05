@@ -561,8 +561,16 @@ function parseLinks(rawLinks) {
     return out;
 }
 
+/** Drops every cached subscription lookup (after a quota or plan change). */
+function clearCache() {
+    for (var key in CACHE) {
+        if (Object.prototype.hasOwnProperty.call(CACHE, key)) delete CACHE[key];
+    }
+}
+
 module.exports = {
     MagsinError: MagsinError,
+    clearCache: clearCache,
     bodyToString: bodyToString,
     extractLinks: extractLinks,
     extractToken: extractToken,

@@ -9,9 +9,11 @@ import com.magsin.vpn.data.prefs.AppSettings
 import com.magsin.vpn.data.prefs.ThemeMode
 import com.magsin.vpn.data.repo.AppUpdate
 import com.magsin.vpn.data.repo.AuthRepository
+import com.magsin.vpn.data.repo.ReferralRepository
 import com.magsin.vpn.data.repo.SubscriptionRepository
 import com.magsin.vpn.data.repo.Telemetry
 import com.magsin.vpn.data.repo.UpdateRepository
+import com.magsin.vpn.domain.model.InviteInfo
 import com.magsin.vpn.domain.model.MagsinError
 import com.magsin.vpn.domain.model.ServerConfig
 import com.magsin.vpn.domain.model.Subscription
@@ -41,10 +43,18 @@ data class ReportState(
     val done: Boolean = false,
 )
 
+/** Progress of the "I have an invite code" form. */
+data class InviteRedeemState(
+    val submitting: Boolean = false,
+    val rewardGb: Int? = null,
+    val error: String? = null,
+)
+
 @HiltViewModel
 class AccountViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val subscriptionRepository: SubscriptionRepository,
+    private val referralRepository: ReferralRepository,
     private val appSettings: AppSettings,
     private val updateRepository: UpdateRepository,
     private val vpnManager: VpnManager,
@@ -82,6 +92,16 @@ class AccountViewModel @Inject constructor(
 
     private val _passwordState = MutableStateFlow(PasswordChangeState())
     val passwordState: StateFlow<PasswordChangeState> = _passwordState.asStateFlow()
+
+    /** The signed-in user's code, invite count and earned bonus. */
+    private val _invite = MutableStateFlow<InviteInfo?>(null)
+    val invite: StateFlow<InviteInfo?> = _invite.asStateFlow()
+
+    private val _inviteError = MutableStateFlow<String?>(null)
+    val inviteError: StateFlow<String?> = _inviteError.asStateFlow()
+
+    private val _inviteRedeem = MutableStateFlow(InviteRedeemState())
+    val inviteRedeem: StateFlow<InviteRedeemState> = _inviteRedeem.asStateFlow()
 
     fun username(): String? = authRepository.username()
 
@@ -155,6 +175,45 @@ class AccountViewModel @Inject constructor(
 
     fun resetPasswordState() {
         _passwordState.value = PasswordChangeState()
+    }
+
+    fun loadInvite() {
+        viewModelScope.launch {
+            referralRepository.summary().fold(
+                onSuccess = {
+                    _invite.value = it
+                    _inviteError.value = null
+                },
+                onFailure = { throwable ->
+                    _inviteError.value = (throwable as? MagsinError)?.message ?: throwable.message
+                },
+            )
+        }
+    }
+
+    fun redeemInvite(code: String) {
+        if (_inviteRedeem.value.submitting || code.isBlank()) return
+        _inviteRedeem.value = InviteRedeemState(submitting = true)
+
+        viewModelScope.launch {
+            referralRepository.redeem(code).fold(
+                onSuccess = { gb ->
+                    _inviteRedeem.value = InviteRedeemState(rewardGb = gb)
+                    loadInvite()
+                    // The quota on the server changed; refresh the cards.
+                    subscriptionRepository.refresh()
+                },
+                onFailure = { throwable ->
+                    _inviteRedeem.value = InviteRedeemState(
+                        error = (throwable as? MagsinError)?.message ?: throwable.message,
+                    )
+                },
+            )
+        }
+    }
+
+    fun resetInviteRedeemState() {
+        _inviteRedeem.value = InviteRedeemState()
     }
 
     fun logout(onDone: () -> Unit) {

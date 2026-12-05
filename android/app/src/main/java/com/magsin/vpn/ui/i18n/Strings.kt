@@ -224,6 +224,69 @@ class MagsinStrings(val language: AppLanguage) {
     val persianName = "فارسی"
     val englishName = "English"
 
+    // --- referral program --------------------------------------------------
+    val sectionInvite = if (fa) "دعوت دوستان" else "Invite friends"
+    val inviteTitle = if (fa) "کد دعوت شما" else "Your invite code"
+    fun inviteHint(gb: Int) = if (fa) {
+        "هر دوستی که با کد شما ثبت‌نام کند، $gb گیگ به اشتراک هر دوی شما اضافه می‌شود."
+    } else {
+        "Every friend who signs up with your code adds $gb GB to both subscriptions."
+    }
+    fun inviteStats(invites: Int, gb: Int) = if (fa) {
+        "${digits(invites)} دعوت موفق · ${digits(gb)} گیگ هدیه"
+    } else {
+        "$invites successful invites · $gb GB earned"
+    }
+    fun inviteBonus(gb: Int) = if (fa) "$gb گیگ هدیه" else "$gb GB bonus"
+    val inviteCopy = if (fa) "کپی کد دعوت" else "Copy invite code"
+    val inviteCopied = if (fa) "کد دعوت کپی شد" else "Invite code copied"
+    val inviteShare = if (fa) "ارسال لینک دعوت" else "Share invite link"
+    val inviteShareAction = if (fa) "ارسال" else "Share"
+    fun inviteShareText(code: String, link: String, gb: Int) = if (fa) {
+        "با کد دعوت من در Magsin ثبت‌نام کن و $gb گیگ حجم هدیه بگیر.\n" +
+            "کد دعوت: $code\n$link"
+    } else {
+        "Sign up to Magsin with my invite code and get a $gb GB bonus.\n" +
+            "Invite code: $code\n$link"
+    }
+    fun inviteShareCode(code: String, gb: Int) = if (fa) {
+        "با کد دعوت من در Magsin ثبت‌نام کن و $gb گیگ حجم هدیه بگیر.\nکد دعوت: $code"
+    } else {
+        "Sign up to Magsin with my invite code and get a $gb GB bonus.\nInvite code: $code"
+    }
+    val inviteHaveCode = if (fa) "کد دعوت دارم" else "I have an invite code"
+    val inviteRedeemHint = if (fa) {
+        "اگر دوستی شما را دعوت کرده، کدش را اینجا وارد کنید"
+    } else {
+        "If a friend invited you, enter their code here"
+    }
+    val inviteRedeemTitle = if (fa) "ثبت کد دعوت" else "Apply invite code"
+    val inviteCodeField = if (fa) "کد دعوت" else "Invite code"
+    val inviteRedeem = if (fa) "ثبت کد" else "Apply"
+    fun inviteRedeemed(gb: Int) = if (fa) {
+        "کد ثبت شد؛ $gb گیگ به اشتراک شما اضافه شد"
+    } else {
+        "Code applied; $gb GB was added to your subscription"
+    }
+    val inviteRedeemFailed = if (fa) {
+        "ثبت کد انجام نشد. کد را بررسی کنید یا بعداً تلاش کنید."
+    } else {
+        "Could not apply the code. Check it or try again later."
+    }
+    val inviteLoadFailed = if (fa) {
+        "دریافت کد دعوت ممکن نشد"
+    } else {
+        "Could not load your invite code"
+    }
+
+    // --- login invite field ------------------------------------------------
+    val loginInviteLabel = if (fa) "کد دعوت (اختیاری)" else "Invite code (optional)"
+    val loginInviteHint = if (fa) {
+        "اگر کسی شما را دعوت کرده، کدش را اینجا بزنید"
+    } else {
+        "If someone invited you, enter their code"
+    }
+
     // --- change password --------------------------------------------------
     val changePassword = if (fa) "تغییر رمز عبور" else "Change password"
     val currentPassword = if (fa) "رمز فعلی" else "Current password"

@@ -6,7 +6,9 @@
  * --- Android app (user token) ---
  *   GET /api/magsin/me        subscription state for the logged-in user
  *   GET /api/magsin/configs   structured list of the user's configs
- *   POST /api/magsin/password  change the user's own password
+  *   POST   /api/magsin/password  change the user's own password
+ *   GET    /api/magsin/invite    the user's referral code + invite count
+ *   POST   /api/magsin/invite/redeem  redeem someone's code (bonus GB for both)
  *   GET /api/magsin/status    unauthenticated liveness probe
  *
  * --- Web admin panel (PocketBase superuser) ---
@@ -54,6 +56,20 @@ routerAdd(
     "POST",
     "/api/magsin/event",
     (e) => require(__hooks + "/lib/api.js").handleEvent(e),
+    $apis.requireAuth("users")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/invite",
+    (e) => require(__hooks + "/lib/api.js").handleInvite(e),
+    $apis.requireAuth("users")
+);
+
+routerAdd(
+    "POST",
+    "/api/magsin/invite/redeem",
+    (e) => require(__hooks + "/lib/api.js").handleRedeemInvite(e),
     $apis.requireAuth("users")
 );
 
@@ -158,6 +174,12 @@ routerAdd(
     "GET",
     "/api/magsin/admin/support",
     (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleSupportMessages")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/admin/referrals",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleReferrals")
 );
 
 routerAdd(

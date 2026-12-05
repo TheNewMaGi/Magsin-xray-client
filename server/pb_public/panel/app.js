@@ -195,6 +195,15 @@
       "settings.cache": "کش نتایج",
       "settings.fallbacks": "آدرس جایگزین پنل",
       "settings.support": "پشتیبانی",
+      "settings.referrals": "برنامهٔ دعوت",
+      "settings.referralsSub": "هدیهٔ هر دعوت برای هر دو طرف",
+      "settings.refBonus": "هدیهٔ هر دعوت",
+      "settings.refTotal": "دعوت‌های موفق",
+      "settings.refGb": "مجموع گیگ اهداشده",
+      "settings.refRecent": "آخرین دعوت‌ها",
+      "settings.refEmpty": "هنوز کسی با کد دعوت ثبت‌نام نکرده",
+      "settings.refGbValue": "{n} گیگ",
+      "settings.refHint": "کد هر کاربر در اپ (بخش «دعوت دوستان») دیده می‌شود. مقدار هدیه با MAGSIN_REFERRAL_BONUS_GB تنظیم می‌شود؛ صفر برنامه را خاموش می‌کند.",
       "settings.access": "دسترسی‌های ادمین",
       "settings.accessSub": "کلیدهایی که هوک از env می‌خواند",
       "settings.accessHint": "مقادیر این کلیدها هرگز به مرورگر فرستاده نمی‌شوند؛ فقط «تنظیم شده / تنظیم نشده» مشخص است.",
@@ -419,6 +428,15 @@
       "settings.cache": "Result cache",
       "settings.fallbacks": "Fallback addresses",
       "settings.support": "Support",
+      "settings.referrals": "Referral program",
+      "settings.referralsSub": "Bonus for both sides of an invite",
+      "settings.refBonus": "Bonus per invite",
+      "settings.refTotal": "Successful invites",
+      "settings.refGb": "Total GB awarded",
+      "settings.refRecent": "Latest invites",
+      "settings.refEmpty": "Nobody has used an invite code yet",
+      "settings.refGbValue": "{n} GB",
+      "settings.refHint": "Each user sees their code in the app (Friends invite section). Set the bonus with MAGSIN_REFERRAL_BONUS_GB; zero turns the program off.",
       "settings.access": "Admin access",
       "settings.accessSub": "Keys the hook reads from env",
       "settings.accessHint": "These values are never sent to the browser; only set / not set is shown.",
@@ -883,6 +901,7 @@
     }
     if (state.stats) renderStats();
     if (state.usersLoaded) renderUsers();
+    renderReferrals();
     if (state.lastResult) renderResult(state.lastResult);
     if (state.lastBulk) renderBulk(state.lastBulk);
     if (pendingDelete) paintModalText(pendingDelete);
@@ -1072,6 +1091,65 @@
     if (meta.security) state.security = meta.security;
     fillPresetSelects();
     renderSecurity();
+  }
+
+  // --- referrals ----------------------------------------------------------
+
+  function loadReferrals() {
+    api("/referrals")
+      .then(function (data) {
+        state.referrals = data;
+        renderReferrals();
+      })
+      .catch(function (err) {
+        if (err.status !== 401) state.referrals = null;
+        renderReferrals();
+      });
+  }
+
+  function renderReferrals() {
+    var list = $("set-ref-recent");
+    if (!list) return;
+
+    var data = state.referrals || {};
+    var gbValue = function (value) {
+      return tf("settings.refGbValue", { n: fa(numberFormat(Number(value) || 0)) });
+    };
+
+    $("set-ref-bonus").textContent = gbValue(data.bonus_gb);
+    $("set-ref-total").textContent = fa(numberFormat(Number(data.total) || 0));
+    $("set-ref-gb").textContent = gbValue(data.total_gb);
+
+    var pill = $("set-ref-pill");
+    var pillText = pill.querySelector(".pill-text");
+    if (Number(data.bonus_gb) > 0) {
+      pill.className = "pill good";
+      pillText.textContent = t("settings.active");
+    } else {
+      pill.className = "pill neutral";
+      pillText.textContent = t("settings.inactive");
+    }
+
+    list.innerHTML = "";
+    var recent = data.recent || [];
+    if (recent.length === 0) {
+      var empty = document.createElement("li");
+      empty.className = "muted tiny";
+      empty.textContent = t("settings.refEmpty");
+      list.appendChild(empty);
+      return;
+    }
+
+    recent.forEach(function (item) {
+      var row = document.createElement("li");
+      row.textContent =
+        (item.inviter || "—") +
+        " → " +
+        (item.invitee || "—") +
+        " · " +
+        gbValue(item.gb);
+      list.appendChild(row);
+    });
   }
 
   // --- settings -----------------------------------------------------------
@@ -2624,6 +2702,7 @@
   function loadOps() {
     loadHealth();
     loadAudit();
+    loadReferrals();
   }
 
   function reconcile() {

@@ -3,6 +3,7 @@ package com.magsin.vpn.ui.login
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.magsin.vpn.data.repo.AuthRepository
+import com.magsin.vpn.data.repo.ReferralRepository
 import com.magsin.vpn.data.repo.SubscriptionRepository
 import com.magsin.vpn.domain.model.MagsinError
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -16,9 +17,13 @@ import javax.inject.Inject
 data class LoginUiState(
     val username: String = "",
     val password: String = "",
+    val inviteCode: String = "",
     val loading: Boolean = false,
     val error: String? = null,
     val loggedIn: Boolean = false,
+    /** GB awarded once the invite code was applied, for a one-time toast. */
+    val inviteRewardGb: Int? = null,
+    val inviteError: String? = null,
 ) {
     val canSubmit: Boolean
         get() = username.isNotBlank() && password.isNotBlank() && !loading
@@ -28,6 +33,7 @@ data class LoginUiState(
 class LoginViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val subscriptionRepository: SubscriptionRepository,
+    private val referralRepository: ReferralRepository,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -41,6 +47,12 @@ class LoginViewModel @Inject constructor(
         _uiState.update { it.copy(password = value, error = null) }
     }
 
+    fun onInviteCodeChange(value: String) {
+        // Codes are case-insensitive; keep only what the server accepts.
+        val cleaned = value.uppercase().filter { it.isLetterOrDigit() }.take(16)
+        _uiState.update { it.copy(inviteCode = cleaned, inviteError = null) }
+    }
+
     fun submit() {
         val state = _uiState.value
         if (!state.canSubmit) return
@@ -52,9 +64,32 @@ class LoginViewModel @Inject constructor(
 
             result.fold(
                 onSuccess = {
+                    // A new install may carry a friend's code: redeem it before
+                    // the user reaches Home, but never block the login on it.
+                    val code = state.inviteCode.trim()
+                    var rewardGb: Int? = null
+                    var inviteError: String? = null
+                    if (code.isNotEmpty()) {
+                        referralRepository.redeem(code).fold(
+                            onSuccess = { rewardGb = it },
+                            onFailure = { throwable ->
+                                inviteError = (throwable as? MagsinError)?.message
+                                    ?: throwable.message
+                            },
+                        )
+                    }
+
                     // Warm the cache so Home has data immediately.
                     subscriptionRepository.refresh()
-                    _uiState.update { it.copy(loading = false, loggedIn = true, password = "") }
+                    _uiState.update {
+                        it.copy(
+                            loading = false,
+                            loggedIn = true,
+                            password = "",
+                            inviteRewardGb = rewardGb,
+                            inviteError = inviteError,
+                        )
+                    }
                 },
                 onFailure = { throwable ->
                     val error = throwable as? MagsinError ?: MagsinError.unknown()

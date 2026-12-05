@@ -13,6 +13,7 @@ var $errors = require(__hooks + "/lib/errors.js");
 var $pg = require(__hooks + "/lib/pasarguard.js");
 var $pgAdmin = require(__hooks + "/lib/pgadmin.js");
 var $links = require(__hooks + "/lib/links.js");
+var $referrals = require(__hooks + "/lib/referrals.js");
 
 var MagsinError = $errors.MagsinError;
 
@@ -311,6 +312,42 @@ function handleEvent(e) {
     }
 }
 
+/**
+ * GET /api/magsin/invite
+ *
+ * The caller's own invite code plus how many people used it. Codes are created
+ * on first request, so an account that never opens this screen has none.
+ */
+function handleInvite(e) {
+    try {
+        var record = currentUser(e);
+        requireActive(record);
+        var data = $referrals.summary(e, record);
+        noStore(e);
+        return e.json(200, data);
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/**
+ * POST /api/magsin/invite/redeem  { code }
+ *
+ * Adds the configured bonus GB to both subscriptions, once per new account.
+ */
+function handleRedeemInvite(e) {
+    try {
+        var record = currentUser(e);
+        requireActive(record);
+        var body = readBody(e);
+        var data = $referrals.redeem(e, record, body.code);
+        noStore(e);
+        return e.json(200, data);
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
 /** GET /api/magsin/app-version - public, no credentials in the response. */
 function handleAppVersion(e) {
     noStore(e);
@@ -374,6 +411,8 @@ module.exports = {
     handleConfigs: handleConfigs,
     handleChangePassword: handleChangePassword,
     handleEvent: handleEvent,
+    handleInvite: handleInvite,
+    handleRedeemInvite: handleRedeemInvite,
     handleAppVersion: handleAppVersion,
 };
 

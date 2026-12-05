@@ -1547,6 +1547,43 @@ function handleReconcile(e, admin) {
     }
 }
 
+/**
+ * GET /api/magsin/admin/referrals
+ *
+ * Totals for the settings tab plus the latest pairs. Read-only: rewards are
+ * applied by the app, never by the panel.
+ */
+function handleReferrals(e) {
+    try {
+        var rows = $ops.safeFind("referrals", "", "-created", 200, 0);
+        var totalGb = 0;
+        var recent = [];
+        for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            totalGb += Number(row.get("gb") || 0);
+            if (recent.length < 10) {
+                recent.push({
+                    inviter: row.getString("inviter_username"),
+                    invitee: row.getString("invitee_username"),
+                    gb: Number(row.get("gb") || 0),
+                    created: row.getString("created"),
+                });
+            }
+        }
+
+        noStore(e);
+        return e.json(200, {
+            bonus_gb: $config.referralBonusGb(),
+            total: rows.length,
+            total_gb: totalGb,
+            capped: rows.length >= 200,
+            recent: recent,
+        });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
 // --- dispatch -------------------------------------------------------------
 
 /** Routes reachable after the session check (the admin is their second arg). */
@@ -1573,6 +1610,7 @@ var HANDLERS = {
     handleSupportMessages: handleSupportMessages,
     handleTelemetry: handleTelemetry,
     handleHealth: handleHealth,
+    handleReferrals: handleReferrals,
     handleReconcile: handleReconcile,
     handleSecurity: handleSecurity,
     handleUpdateSecurity: handleUpdateSecurity,

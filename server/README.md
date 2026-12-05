@@ -64,6 +64,8 @@ fallback pair for this panel.
 | GET | `/api/magsin/configs` | token | Structured config list |
 | POST | `/api/magsin/password` | token | Change the caller's own password (`current_password`, `new_password`) |
 | POST | `/api/magsin/event` | token | One support signal per type (`connected`, `configs_ok`, `connect_failed`) |
+| GET | `/api/magsin/invite` | token | The caller's invite code, share link, invite count and earned GB |
+| POST | `/api/magsin/invite/redeem` | token | Redeem a friend's code once (`code`); adds the bonus GB to both subscriptions |
 | GET | `/api/magsin/app-version` | – | Latest app `version_code` / `version_name` / `url` for the in-app update check |
 | GET | `/api/magsin/admin/user-status?username=` | superuser | App login + last events + live panel state, for support |
 | GET | `/api/magsin/admin/users/{id}` | superuser | One user + its current panel groups |
@@ -76,7 +78,11 @@ Errors are `{ "error": "<code>", "message": "<Persian copy>" }` with codes:
 `account_locked` (the admin blocked sign-in; the login is rejected by an
 `onRecordAuthRequest` hook before any token is issued),
 `subscription_exhausted`, `subscription_not_found`, `panel_unreachable`,
-`panel_rate_limited`, `device_limit`, `internal_error`.
+`panel_rate_limited`, `device_limit`, `internal_error`. The referral routes add
+`invite_code_required`, `invite_code_invalid`, `invite_code_own`,
+`invite_already_used` (one reward per account), `invite_disabled` and
+`invite_reward_failed` (the panel refused the quota change; nothing is
+recorded, so the invitee can retry).
 
 `device_limit` means the panel refused a second simultaneous connection for
 the account (the app shows "already connected on another device" instead of a
@@ -171,6 +177,7 @@ demand (it does live panel lookups), so opening the panel only fetches stats.
 | Connection dashboard | آمار → خطاها و پشتیبانی | recent tunnel/handshake failures and reports sent from the app |
 | Health + reconcile | تنظیمات | panel reachability, cache age, session/payment counts, manual reconcile |
 | Expiry pause | تنظیمات → قفل خودکار | optional nightly job setting `is_active=false` for expired users; a renewal turns them back on |
+| Referral program | تنظیمات → برنامهٔ دعوت | every user has one code (shown in the app under «دعوت دوستان»); when a new account redeems it, MAGSIN_REFERRAL_BONUS_GB (default 3) is added to both PasarGuard quotas and the pair is written to `referrals`. The card shows the bonus, successful invites and the latest pairs |
 
 Nightly maintenance runs from `pb_hooks/cron.pb.js`: reconcile at 02:30,
 expiry pause at 03:00 (when enabled) and session cleanup at 04:15.

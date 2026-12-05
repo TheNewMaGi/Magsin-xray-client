@@ -2,6 +2,7 @@ package com.magsin.vpn.ui.login
 
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,6 +74,16 @@ fun LoginScreen(
 
     LaunchedEffect(state.loggedIn) {
         if (state.loggedIn) onLoggedIn()
+    }
+
+    LaunchedEffect(state.inviteRewardGb) {
+        val gb = state.inviteRewardGb ?: return@LaunchedEffect
+        Toast.makeText(context, s.inviteRedeemed(gb), Toast.LENGTH_LONG).show()
+    }
+
+    LaunchedEffect(state.inviteError) {
+        val message = state.inviteError ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
     }
 
     Column(
@@ -155,6 +166,24 @@ fun LoginScreen(
                     )
                 }
             },
+            shape = RoundedCornerShape(16.dp),
+            colors = magsinFieldColors(),
+        )
+
+        Spacer(Modifier.height(14.dp))
+
+        OutlinedTextField(
+            value = state.inviteCode,
+            onValueChange = viewModel::onInviteCodeChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(s.loginInviteLabel, color = MagsinTextSecondary) },
+            supportingText = { Text(s.loginInviteHint, color = MagsinTextSecondary) },
+            singleLine = true,
+            enabled = !state.loading,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Ascii,
+                imeAction = ImeAction.Done,
+            ),
             shape = RoundedCornerShape(16.dp),
             colors = magsinFieldColors(),
         )

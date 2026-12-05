@@ -84,6 +84,20 @@ module.exports = {
         return env("MAGSIN_SUPPORT_URL", "https://t.me/magsin_support");
     },
 
+    // --- referral program --------------------------------------------------
+    /** GB added to BOTH sides when a new account redeems an invite code. */
+    referralBonusGb: function () {
+        var gb = envInt("MAGSIN_REFERRAL_BONUS_GB", 3);
+        return gb > 0 ? gb : 0;
+    },
+    /**
+     * Optional invite landing template, e.g. "https://magsin.example/i/{code}".
+     * When empty the app download link is used instead.
+     */
+    referralLinkTemplate: function () {
+        return env("MAGSIN_INVITE_URL", "");
+    },
+
     // --- app update channel ------------------------------------------------
     // The Android app compares this code with its own and offers the download
     // link. Set these when a build is published; nothing secret is exposed.

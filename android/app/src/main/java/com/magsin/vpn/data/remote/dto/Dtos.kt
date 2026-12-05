@@ -96,6 +96,27 @@ data class EventRequest(
     @SerializedName("message") val message: String? = null,
 )
 
+// --- /api/magsin/invite -----------------------------------------------------
+
+data class InviteResponse(
+    @SerializedName("code") val code: String = "",
+    @SerializedName("link") val link: String? = null,
+    @SerializedName("bonus_gb") val bonusGb: Int = 0,
+    @SerializedName("invites") val invites: Int = 0,
+    @SerializedName("earned_gb") val earnedGb: Int = 0,
+    @SerializedName("redeemed") val redeemed: Boolean = false,
+)
+
+data class RedeemInviteRequest(
+    @SerializedName("code") val code: String,
+)
+
+data class RedeemInviteResponse(
+    @SerializedName("ok") val ok: Boolean = true,
+    @SerializedName("bonus_gb") val bonusGb: Int = 0,
+    @SerializedName("invites") val invites: Int = 0,
+)
+
 // --- Errors -----------------------------------------------------------------
 
 data class ApiErrorResponse(
