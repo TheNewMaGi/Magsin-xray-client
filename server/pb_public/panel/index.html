@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="rtl" data-theme="dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -17,471 +17,514 @@
         <div class="brand-block">
           <div class="logo">M</div>
           <h1>Magsin <span>Control</span></h1>
-          <p class="muted small">پنل مدیریت کاربران و اشتراک‌ها</p>
+          <p class="muted small" data-i18n="login.sub">پنل مدیریت کاربران و اشتراک‌ها</p>
         </div>
 
         <label class="field">
-          <span>ایمیل مدیر</span>
+          <span data-i18n="login.identity">ایمیل مدیر</span>
           <input id="login-identity" type="text" autocomplete="username" required dir="ltr" placeholder="admin@magsin.local" />
         </label>
         <label class="field">
-          <span>رمز عبور</span>
+          <span data-i18n="login.password">رمز عبور</span>
           <input id="login-password" type="password" autocomplete="current-password" required dir="ltr" placeholder="••••••••" />
         </label>
 
         <p id="login-error" class="error hidden"></p>
 
-        <button class="btn primary block" type="submit" id="login-submit">ورود به پنل</button>
-        <p class="hint">این صفحه فقط با حساب سوپر‌یوزر PocketBase باز می‌شود. توصیه می‌شود از طریق تونل SSH استفاده شود.</p>
+        <button class="btn primary block" type="submit" id="login-submit" data-i18n="login.submit">ورود به پنل</button>
+        <p class="hint" data-i18n="login.hint">این صفحه فقط با حساب سوپر‌یوزر PocketBase باز می‌شود. توصیه می‌شود از طریق تونل SSH استفاده شود.</p>
+
+        <div class="login-tools">
+          <div class="seg" role="group" aria-label="Language">
+            <button class="seg-btn active" id="login-lang-fa" type="button">فا</button>
+            <button class="seg-btn" id="login-lang-en" type="button">EN</button>
+          </div>
+          <button class="btn ghost sm" id="login-theme" type="button">
+            <span class="theme-icon">☾</span>
+            <span class="theme-label" data-i18n="theme.light">حالت روشن</span>
+          </button>
+        </div>
       </form>
     </section>
 
     <!-- ================= panel ================= -->
     <section id="panel-view" class="hidden">
-      <header class="topbar">
-        <div class="topbar-brand">
-          <div class="logo sm">M</div>
-          <div class="topbar-title">
-            <strong>Magsin Control</strong>
-            <span class="muted tiny">پنل مدیریت</span>
-          </div>
-        </div>
-        <div class="topbar-actions">
-          <span id="panel-status" class="pill neutral"><i class="dot"></i><span class="pill-text">در حال بررسی…</span></span>
-          <button class="btn ghost sm" id="btn-ping" type="button">تست اتصال</button>
-          <button class="btn ghost sm" id="btn-logout" type="button">خروج</button>
-        </div>
-      </header>
-
-      <!-- section tabs -->
-      <nav class="tabs nav-tabs" role="tablist" aria-label="بخش‌های پنل">
-        <button class="tab active" type="button" role="tab" aria-selected="true" aria-controls="pane-stats" data-pane="stats">
-          <span class="tab-ico" aria-hidden="true">◔</span> آمار
-        </button>
-        <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="pane-users" data-pane="users">
-          <span class="tab-ico" aria-hidden="true">◍</span> کاربران
-        </button>
-        <button class="tab" type="button" role="tab" aria-selected="false" aria-controls="pane-settings" data-pane="settings">
-          <span class="tab-ico" aria-hidden="true">⚙</span> تنظیمات
-        </button>
-      </nav>
-
-      <!-- ================= tab: stats ================= -->
-      <div id="pane-stats" class="pane" role="tabpanel">
-        <!-- KPI -->
-        <div class="kpi-grid">
-          <article class="kpi">
-            <span class="kpi-label">کل کاربران</span>
-            <strong class="kpi-value" id="s-users">۰</strong>
-            <span class="kpi-foot" id="s-users-foot">—</span>
-          </article>
-          <article class="kpi">
-            <span class="kpi-label">فعال</span>
-            <strong class="kpi-value good" id="s-active">۰</strong>
-            <span class="kpi-foot" id="s-active-foot">—</span>
-          </article>
-          <article class="kpi">
-            <span class="kpi-label">انقضا در ۷ روز</span>
-            <strong class="kpi-value warn" id="s-expiring">۰</strong>
-            <span class="kpi-foot" id="s-expiring-foot">—</span>
-          </article>
-          <article class="kpi">
-            <span class="kpi-label">حجم تخصیص‌یافته</span>
-            <strong class="kpi-value" id="s-quota">۰</strong>
-            <span class="kpi-foot" id="s-quota-foot">—</span>
-          </article>
-          <article class="kpi">
-            <span class="kpi-label">جدید در ۷ روز</span>
-            <strong class="kpi-value accent" id="s-new">۰</strong>
-            <span class="kpi-foot" id="s-new-foot">—</span>
-          </article>
-        </div>
-
-        <!-- secondary breakdown -->
-        <section class="card">
-          <div class="card-head">
-            <div>
-              <h2>تفکیک وضعیت</h2>
-              <p class="muted tiny">بر اساس همهٔ کاربران ساخته‌شده در این اپ</p>
-            </div>
-            <div class="table-tools">
-              <button class="btn ghost sm" id="btn-stats-refresh" type="button">به‌روزرسانی</button>
+      <div class="shell">
+        <!-- ---------- sidebar ---------- -->
+        <aside class="sidebar">
+          <div class="side-brand">
+            <div class="logo sm">M</div>
+            <div class="side-brand-text">
+              <strong>Magsin</strong>
+              <span class="muted tiny" data-i18n="brand.sub">پنل مدیریت</span>
             </div>
           </div>
-          <div class="kpi-grid detail-grid">
-            <article class="kpi tight">
-              <span class="kpi-label">متوقف‌شده</span>
-              <strong class="kpi-value" id="s-paused">۰</strong>
-              <span class="kpi-foot" id="s-paused-foot">—</span>
-            </article>
-            <article class="kpi tight">
-              <span class="kpi-label">منقضی‌شده</span>
-              <strong class="kpi-value warn" id="s-expired">۰</strong>
-              <span class="kpi-foot" id="s-expired-foot">—</span>
-            </article>
-            <article class="kpi tight">
-              <span class="kpi-label">بدون لینک ساب</span>
-              <strong class="kpi-value" id="s-nosub">۰</strong>
-              <span class="kpi-foot" id="s-nosub-foot">—</span>
-            </article>
-            <article class="kpi tight">
-              <span class="kpi-label">حجم نامحدود</span>
-              <strong class="kpi-value" id="s-unlimited">۰</strong>
-              <span class="kpi-foot" id="s-unlimited-foot">—</span>
-            </article>
-          </div>
-          <div class="meter-list">
-            <div class="meter">
-              <div class="meter-head">
-                <span>سهم کاربران فعال</span>
-                <span class="mono" id="m-active">—</span>
+
+          <p class="side-label muted tiny" data-i18n="nav.section">بخش‌ها</p>
+
+          <nav class="side-nav" role="tablist" aria-orientation="vertical" aria-label="بخش‌های پنل">
+            <button class="side-link active" type="button" role="tab" aria-selected="true" aria-controls="pane-stats" data-pane="stats">
+              <span class="side-ico" aria-hidden="true">◔</span>
+              <span data-i18n="nav.stats">آمار</span>
+            </button>
+            <button class="side-link" type="button" role="tab" aria-selected="false" aria-controls="pane-users" data-pane="users">
+              <span class="side-ico" aria-hidden="true">◍</span>
+              <span data-i18n="nav.users">کاربران</span>
+            </button>
+            <button class="side-link" type="button" role="tab" aria-selected="false" aria-controls="pane-settings" data-pane="settings">
+              <span class="side-ico" aria-hidden="true">⚙</span>
+              <span data-i18n="nav.settings">تنظیمات</span>
+            </button>
+          </nav>
+
+          <div class="side-foot">
+            <span id="panel-status" class="pill neutral"><i class="dot"></i><span class="pill-text" data-i18n="status.checking">در حال بررسی…</span></span>
+
+            <div class="side-tools">
+              <div class="seg" role="group" aria-label="Language">
+                <button class="seg-btn active" id="lang-fa" type="button">فا</button>
+                <button class="seg-btn" id="lang-en" type="button">EN</button>
               </div>
-              <div class="track"><div class="fill" id="m-active-fill"></div></div>
+              <button class="btn ghost sm theme-toggle" id="theme-toggle" type="button">
+                <span class="theme-icon">☾</span>
+                <span class="theme-label" data-i18n="theme.light">حالت روشن</span>
+              </button>
             </div>
-            <div class="meter">
-              <div class="meter-head">
-                <span>کاربران با حجم محدود</span>
-                <span class="mono" id="m-quota">—</span>
-              </div>
-              <div class="track"><div class="fill" id="m-quota-fill"></div></div>
+
+            <div class="side-actions">
+              <button class="btn ghost sm" id="btn-ping" type="button" data-i18n="action.ping">تست اتصال</button>
+              <button class="btn ghost sm" id="btn-logout" type="button" data-i18n="action.logout">خروج</button>
             </div>
           </div>
-        </section>
+        </aside>
 
-        <!-- chart -->
-        <section class="card chart-card">
-          <div class="card-head">
-            <div>
-              <h2>روند ساخت کاربر</h2>
-              <p class="muted tiny">۱۴ روز گذشته</p>
+        <!-- ---------- main ---------- -->
+        <main class="main-area">
+          <header class="topbar">
+            <div class="topbar-title">
+              <strong id="pane-title">آمار</strong>
+              <span class="muted tiny" id="pane-sub">نمای کلی کاربران و اشتراک‌ها</span>
             </div>
-            <div class="chart-legend"><i class="lg-dot"></i> کاربر جدید</div>
-          </div>
-          <div id="chart" class="chart"></div>
-          <p class="muted tiny chart-foot" id="stats-footnote">—</p>
-        </section>
-      </div>
+            <div class="topbar-actions">
+              <span class="pill neutral" id="pane-tag"><i class="dot"></i><span class="pill-text">Magsin</span></span>
+            </div>
+          </header>
 
-      <!-- ================= tab: users ================= -->
-      <div id="pane-users" class="pane hidden" role="tabpanel">
-        <div class="work-grid">
-          <section class="card">
-            <div class="card-head">
-              <div>
-                <h2>ساخت کاربر</h2>
-                <p class="muted tiny">کاربر پاسارگارد و حساب اپ با هم ساخته می‌شوند</p>
+          <!-- ================= pane: stats ================= -->
+          <div id="pane-stats" class="pane" role="tabpanel">
+            <div class="kpi-grid">
+              <article class="kpi">
+                <span class="kpi-label" data-i18n="stats.total">کل کاربران</span>
+                <strong class="kpi-value" id="s-users">۰</strong>
+                <span class="kpi-foot" id="s-users-foot">—</span>
+              </article>
+              <article class="kpi">
+                <span class="kpi-label" data-i18n="stats.active">فعال</span>
+                <strong class="kpi-value good" id="s-active">۰</strong>
+                <span class="kpi-foot" id="s-active-foot">—</span>
+              </article>
+              <article class="kpi">
+                <span class="kpi-label" data-i18n="stats.expiring">انقضا در ۷ روز</span>
+                <strong class="kpi-value warn" id="s-expiring">۰</strong>
+                <span class="kpi-foot" id="s-expiring-foot">—</span>
+              </article>
+              <article class="kpi">
+                <span class="kpi-label" data-i18n="stats.quota">حجم تخصیص‌یافته</span>
+                <strong class="kpi-value" id="s-quota">۰</strong>
+                <span class="kpi-foot" id="s-quota-foot">—</span>
+              </article>
+              <article class="kpi">
+                <span class="kpi-label" data-i18n="stats.new">جدید در ۷ روز</span>
+                <strong class="kpi-value accent" id="s-new">۰</strong>
+                <span class="kpi-foot" id="s-new-foot">—</span>
+              </article>
+            </div>
+
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2 data-i18n="stats.breakdown">تفکیک وضعیت</h2>
+                  <p class="muted tiny" data-i18n="stats.breakdownSub">بر اساس همهٔ کاربران ساخته‌شده در این اپ</p>
+                </div>
+                <div class="table-tools">
+                  <button class="btn ghost sm" id="btn-stats-refresh" type="button" data-i18n="action.refresh">به‌روزرسانی</button>
+                </div>
               </div>
-            </div>
+              <div class="kpi-grid detail-grid">
+                <article class="kpi tight">
+                  <span class="kpi-label" data-i18n="stats.paused">متوقف‌شده</span>
+                  <strong class="kpi-value" id="s-paused">۰</strong>
+                  <span class="kpi-foot" id="s-paused-foot">—</span>
+                </article>
+                <article class="kpi tight">
+                  <span class="kpi-label" data-i18n="stats.expired">منقضی‌شده</span>
+                  <strong class="kpi-value warn" id="s-expired">۰</strong>
+                  <span class="kpi-foot" id="s-expired-foot">—</span>
+                </article>
+                <article class="kpi tight">
+                  <span class="kpi-label" data-i18n="stats.nosub">بدون لینک ساب</span>
+                  <strong class="kpi-value" id="s-nosub">۰</strong>
+                  <span class="kpi-foot" id="s-nosub-foot">—</span>
+                </article>
+                <article class="kpi tight">
+                  <span class="kpi-label" data-i18n="stats.unlimited">حجم نامحدود</span>
+                  <strong class="kpi-value" id="s-unlimited">۰</strong>
+                  <span class="kpi-foot" id="s-unlimited-foot">—</span>
+                </article>
+              </div>
+              <div class="meter-list">
+                <div class="meter">
+                  <div class="meter-head">
+                    <span data-i18n="stats.meterActive">سهم کاربران فعال</span>
+                    <span class="mono" id="m-active">—</span>
+                  </div>
+                  <div class="track"><div class="fill" id="m-active-fill"></div></div>
+                </div>
+                <div class="meter">
+                  <div class="meter-head">
+                    <span data-i18n="stats.meterQuota">کاربران با حجم محدود</span>
+                    <span class="mono" id="m-quota">—</span>
+                  </div>
+                  <div class="track"><div class="fill" id="m-quota-fill"></div></div>
+                </div>
+              </div>
+            </section>
 
-            <div class="tabs" role="tablist">
-              <button class="tab active" id="tab-single" type="button" role="tab" aria-selected="true">تک کاربر</button>
-              <button class="tab" id="tab-bulk" type="button" role="tab" aria-selected="false">ساخت گروهی</button>
-            </div>
+            <section class="card chart-card">
+              <div class="card-head">
+                <div>
+                  <h2 data-i18n="stats.chart">روند ساخت کاربر</h2>
+                  <p class="muted tiny" data-i18n="stats.chartSub">۱۴ روز گذشته</p>
+                </div>
+                <div class="chart-legend"><i class="lg-dot"></i> <span data-i18n="stats.chartLegend">کاربر جدید</span></div>
+              </div>
+              <div id="chart" class="chart"></div>
+              <p class="muted tiny chart-foot" id="stats-footnote">—</p>
+            </section>
+          </div>
 
-            <!-- single -->
-            <div id="pane-single">
-              <form id="create-form" autocomplete="off">
-                <div class="form-grid">
-                  <label class="field">
-                    <span>نام کاربری <em>حروف و عدد، ۱ تا ۳۲</em></span>
-                    <div class="input-group">
-                      <input id="f-username" type="text" dir="ltr" placeholder="خالی = رندوم" />
-                      <button class="btn mini" type="button" id="btn-random-username">رندوم</button>
-                    </div>
-                  </label>
-                  <label class="field">
-                    <span>رمز عبور <em>حداقل ۸ کاراکتر</em></span>
-                    <div class="input-group">
-                      <input id="f-password" type="text" dir="ltr" placeholder="خالی = رندوم" />
-                      <button class="btn mini" type="button" id="btn-random-password">رندوم</button>
-                    </div>
-                  </label>
-                  <label class="field">
-                    <span>حجم <em>گیگابایت · ۰ = نامحدود</em></span>
-                    <input id="f-gb" type="number" min="0" step="1" value="30" inputmode="numeric" />
-                  </label>
-                  <label class="field">
-                    <span>مدت اعتبار</span>
-                    <select id="f-days-preset">
-                      <option value="30">۳۰ روز</option>
-                      <option value="60">۶۰ روز</option>
-                      <option value="90" selected>۹۰ روز</option>
-                      <option value="180">۱۸۰ روز</option>
-                      <option value="365">۳۶۵ روز</option>
-                      <option value="custom">تاریخ دقیق…</option>
-                      <option value="never">بدون انقضا</option>
-                    </select>
-                  </label>
-                  <label class="field hidden" id="f-expire-date-wrap">
-                    <span>تاریخ انقضا</span>
-                    <input id="f-expire-date" type="date" dir="ltr" />
-                  </label>
-                  <label class="field">
-                    <span>گروه پنل</span>
-                    <select id="f-group"></select>
-                  </label>
-                  <label class="field">
-                    <span>طول نام رندوم</span>
-                    <select id="f-length">
-                      <option value="4">۴ کاراکتر</option>
-                      <option value="6" selected>۶ کاراکتر</option>
-                      <option value="8">۸ کاراکتر</option>
-                      <option value="10">۱۰ کاراکتر</option>
-                    </select>
-                  </label>
-                  <label class="field">
-                    <span>یادداشت <em>اختیاری</em></span>
-                    <input id="f-note" type="text" maxlength="200" placeholder="مثلاً: مشتری تلگرام" />
-                  </label>
+          <!-- ================= pane: users ================= -->
+          <div id="pane-users" class="pane hidden" role="tabpanel">
+            <div class="work-grid">
+              <section class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 data-i18n="users.create">ساخت کاربر</h2>
+                    <p class="muted tiny" data-i18n="users.createSub">کاربر پاسارگارد و حساب اپ با هم ساخته می‌شوند</p>
+                  </div>
                 </div>
 
-                <p id="create-error" class="error hidden"></p>
-                <button class="btn primary block" type="submit" id="create-submit">ساخت کاربر</button>
-              </form>
-            </div>
-
-            <!-- bulk -->
-            <div id="pane-bulk" class="hidden">
-              <form id="bulk-form" autocomplete="off">
-                <div class="form-grid">
-                  <label class="field">
-                    <span>تعداد <em>۱ تا ۵۰</em></span>
-                    <input id="b-count" type="number" min="1" max="50" step="1" value="5" inputmode="numeric" />
-                  </label>
-                  <label class="field">
-                    <span>طول نام رندوم</span>
-                    <select id="b-length">
-                      <option value="4">۴ کاراکتر</option>
-                      <option value="6" selected>۶ کاراکتر</option>
-                      <option value="8">۸ کاراکتر</option>
-                      <option value="10">۱۰ کاراکتر</option>
-                    </select>
-                  </label>
-                  <label class="field">
-                    <span>حجم هر کاربر <em>گیگابایت · ۰ = نامحدود</em></span>
-                    <input id="b-gb" type="number" min="0" step="1" value="30" inputmode="numeric" />
-                  </label>
-                  <label class="field">
-                    <span>مدت اعتبار</span>
-                    <select id="b-days-preset">
-                      <option value="30">۳۰ روز</option>
-                      <option value="60">۶۰ روز</option>
-                      <option value="90" selected>۹۰ روز</option>
-                      <option value="180">۱۸۰ روز</option>
-                      <option value="365">۳۶۵ روز</option>
-                      <option value="custom">تاریخ دقیق…</option>
-                      <option value="never">بدون انقضا</option>
-                    </select>
-                  </label>
-                  <label class="field hidden" id="b-expire-date-wrap">
-                    <span>تاریخ انقضا</span>
-                    <input id="b-expire-date" type="date" dir="ltr" />
-                  </label>
-                  <label class="field">
-                    <span>گروه پنل</span>
-                    <select id="b-group"></select>
-                  </label>
-                  <label class="field span-2">
-                    <span>یادداشت <em>اختیاری · روی همه اعمال می‌شود</em></span>
-                    <input id="b-note" type="text" maxlength="120" placeholder="مثلاً: فروش عمده آبان" />
-                  </label>
+                <div class="tabs" role="tablist">
+                  <button class="tab active" id="tab-single" type="button" role="tab" aria-selected="true" data-i18n="users.tabSingle">تک کاربر</button>
+                  <button class="tab" id="tab-bulk" type="button" role="tab" aria-selected="false" data-i18n="users.tabBulk">ساخت گروهی</button>
                 </div>
 
-                <p class="hint">نام و رمز هر کاربر خودکار ساخته می‌شود؛ فهرست نهایی با لینک ساب و خروجی CSV نمایش داده می‌شود.</p>
-                <p id="bulk-error" class="error hidden"></p>
-                <button class="btn primary block" type="submit" id="bulk-submit">ساخت گروهی</button>
-              </form>
-            </div>
-          </section>
+                <!-- single -->
+                <div id="pane-single">
+                  <form id="create-form" autocomplete="off">
+                    <div class="form-grid">
+                      <label class="field">
+                        <span><span data-i18n="form.username">نام کاربری</span> <em data-i18n="form.usernameHint">حروف و عدد، ۱ تا ۳۲</em></span>
+                        <div class="input-group">
+                          <input id="f-username" type="text" dir="ltr" placeholder="auto" />
+                          <button class="btn mini" type="button" id="btn-random-username" data-i18n="form.random">رندوم</button>
+                        </div>
+                      </label>
+                      <label class="field">
+                        <span><span data-i18n="form.password">رمز عبور</span> <em data-i18n="form.passwordHint">حداقل ۸ کاراکتر</em></span>
+                        <div class="input-group">
+                          <input id="f-password" type="text" dir="ltr" placeholder="auto" />
+                          <button class="btn mini" type="button" id="btn-random-password" data-i18n="form.random">رندوم</button>
+                        </div>
+                      </label>
+                      <label class="field">
+                        <span><span data-i18n="form.quota">حجم</span> <em data-i18n="form.quotaHint">گیگابایت · ۰ = نامحدود</em></span>
+                        <input id="f-gb" type="number" min="0" step="1" value="30" inputmode="numeric" />
+                      </label>
+                      <label class="field">
+                        <span data-i18n="form.days">مدت اعتبار</span>
+                        <select id="f-days-preset">
+                          <option value="30" data-i18n="days.30">۳۰ روز</option>
+                          <option value="60" data-i18n="days.60">۶۰ روز</option>
+                          <option value="90" selected data-i18n="days.90">۹۰ روز</option>
+                          <option value="180" data-i18n="days.180">۱۸۰ روز</option>
+                          <option value="365" data-i18n="days.365">۳۶۵ روز</option>
+                          <option value="custom" data-i18n="days.custom">تاریخ دقیق…</option>
+                          <option value="never" data-i18n="days.never">بدون انقضا</option>
+                        </select>
+                      </label>
+                      <label class="field hidden" id="f-expire-date-wrap">
+                        <span data-i18n="form.expireDate">تاریخ انقضا</span>
+                        <input id="f-expire-date" type="date" dir="ltr" />
+                      </label>
+                      <label class="field">
+                        <span data-i18n="form.group">گروه پنل</span>
+                        <select id="f-group"></select>
+                      </label>
+                      <label class="field">
+                        <span data-i18n="form.length">طول نام رندوم</span>
+                        <select id="f-length">
+                          <option value="4" data-i18n="length.4">۴ کاراکتر</option>
+                          <option value="6" selected data-i18n="length.6">۶ کاراکتر</option>
+                          <option value="8" data-i18n="length.8">۸ کاراکتر</option>
+                          <option value="10" data-i18n="length.10">۱۰ کاراکتر</option>
+                        </select>
+                      </label>
+                      <label class="field">
+                        <span><span data-i18n="form.note">یادداشت</span> <em data-i18n="form.optional">اختیاری</em></span>
+                        <input id="f-note" type="text" maxlength="200" placeholder="—" />
+                      </label>
+                    </div>
 
-          <!-- single result -->
-          <section class="card result-card" id="result-card">
-            <div class="card-head">
-              <div>
-                <h2>آخرین کاربر ساخته‌شده</h2>
-                <p class="muted tiny" id="result-caption">هنوز کاربری ساخته نشده است</p>
+                    <p id="create-error" class="error hidden"></p>
+                    <button class="btn primary block" type="submit" id="create-submit" data-i18n="users.createSubmit">ساخت کاربر</button>
+                  </form>
+                </div>
+
+                <!-- bulk -->
+                <div id="pane-bulk" class="hidden">
+                  <form id="bulk-form" autocomplete="off">
+                    <div class="form-grid">
+                      <label class="field">
+                        <span><span data-i18n="form.count">تعداد</span> <em data-i18n="form.countHint">۱ تا ۵۰</em></span>
+                        <input id="b-count" type="number" min="1" max="50" step="1" value="5" inputmode="numeric" />
+                      </label>
+                      <label class="field">
+                        <span data-i18n="form.length">طول نام رندوم</span>
+                        <select id="b-length">
+                          <option value="4" data-i18n="length.4">۴ کاراکتر</option>
+                          <option value="6" selected data-i18n="length.6">۶ کاراکتر</option>
+                          <option value="8" data-i18n="length.8">۸ کاراکتر</option>
+                          <option value="10" data-i18n="length.10">۱۰ کاراکتر</option>
+                        </select>
+                      </label>
+                      <label class="field">
+                        <span><span data-i18n="form.quotaEach">حجم هر کاربر</span> <em data-i18n="form.quotaHint">گیگابایت · ۰ = نامحدود</em></span>
+                        <input id="b-gb" type="number" min="0" step="1" value="30" inputmode="numeric" />
+                      </label>
+                      <label class="field">
+                        <span data-i18n="form.days">مدت اعتبار</span>
+                        <select id="b-days-preset">
+                          <option value="30" data-i18n="days.30">۳۰ روز</option>
+                          <option value="60" data-i18n="days.60">۶۰ روز</option>
+                          <option value="90" selected data-i18n="days.90">۹۰ روز</option>
+                          <option value="180" data-i18n="days.180">۱۸۰ روز</option>
+                          <option value="365" data-i18n="days.365">۳۶۵ روز</option>
+                          <option value="custom" data-i18n="days.custom">تاریخ دقیق…</option>
+                          <option value="never" data-i18n="days.never">بدون انقضا</option>
+                        </select>
+                      </label>
+                      <label class="field hidden" id="b-expire-date-wrap">
+                        <span data-i18n="form.expireDate">تاریخ انقضا</span>
+                        <input id="b-expire-date" type="date" dir="ltr" />
+                      </label>
+                      <label class="field">
+                        <span data-i18n="form.group">گروه پنل</span>
+                        <select id="b-group"></select>
+                      </label>
+                      <label class="field span-2">
+                        <span><span data-i18n="form.note">یادداشت</span> <em data-i18n="form.bulkNoteHint">اختیاری · روی همه اعمال می‌شود</em></span>
+                        <input id="b-note" type="text" maxlength="120" placeholder="—" />
+                      </label>
+                    </div>
+
+                    <p class="hint" data-i18n="form.bulkHint">نام و رمز هر کاربر خودکار ساخته می‌شود؛ فهرست نهایی با لینک ساب و خروجی CSV نمایش داده می‌شود.</p>
+                    <p id="bulk-error" class="error hidden"></p>
+                    <button class="btn primary block" type="submit" id="bulk-submit" data-i18n="users.bulkSubmit">ساخت گروهی</button>
+                  </form>
+                </div>
+              </section>
+
+              <!-- single result -->
+              <section class="card result-card" id="result-card">
+                <div class="card-head">
+                  <div>
+                    <h2 data-i18n="result.title">آخرین کاربر ساخته‌شده</h2>
+                    <p class="muted tiny" id="result-caption" data-i18n="result.none">هنوز کاربری ساخته نشده است</p>
+                  </div>
+                  <span class="badge hidden" id="result-badge">—</span>
+                </div>
+
+                <div id="result-body" class="hidden">
+                  <dl class="kv-list">
+                    <div><dt data-i18n="field.username">نام کاربری</dt><dd><code id="r-username"></code></dd></div>
+                    <div><dt data-i18n="field.password">رمز عبور</dt><dd><code id="r-password"></code></dd></div>
+                    <div><dt data-i18n="field.plan">پلن</dt><dd><code id="r-plan"></code></dd></div>
+                    <div><dt data-i18n="field.sub">لینک ساب</dt><dd><code id="r-sub" class="wrap"></code></dd></div>
+                  </dl>
+                  <div class="row-actions">
+                    <button class="btn mini" type="button" data-copy="r-username" data-i18n="copy.username">کپی نام</button>
+                    <button class="btn mini" type="button" data-copy="r-password" data-i18n="copy.password">کپی رمز</button>
+                    <button class="btn mini" type="button" data-copy="r-sub" data-i18n="copy.link">کپی لینک</button>
+                  </div>
+                </div>
+
+                <div id="result-empty" class="empty-state">
+                  <div class="empty-icon">✦</div>
+                  <p class="muted small" data-i18n="result.empty">فرم را پر کنید؛ نتیجه با تمام جزئیات اینجا ظاهر می‌شود.</p>
+                </div>
+              </section>
+            </div>
+
+            <!-- bulk result -->
+            <section class="card hidden" id="bulk-result-card">
+              <div class="card-head">
+                <div>
+                  <h2 data-i18n="bulk.title">نتیجه ساخت گروهی</h2>
+                  <p class="muted tiny" id="bulk-summary">—</p>
+                </div>
+                <div class="row-actions">
+                  <button class="btn mini" type="button" id="btn-bulk-copy" data-i18n="bulk.copyAll">کپی همه</button>
+                  <button class="btn mini" type="button" id="btn-bulk-csv" data-i18n="bulk.csv">دانلود CSV</button>
+                </div>
               </div>
-              <span class="badge hidden" id="result-badge">جدید</span>
-            </div>
-
-            <div id="result-body" class="hidden">
-              <dl class="kv-list">
-                <div><dt>نام کاربری</dt><dd><code id="r-username"></code></dd></div>
-                <div><dt>رمز عبور</dt><dd><code id="r-password"></code></dd></div>
-                <div><dt>پلن</dt><dd><code id="r-plan"></code></dd></div>
-                <div><dt>لینک ساب</dt><dd><code id="r-sub" class="wrap"></code></dd></div>
-              </dl>
-              <div class="row-actions">
-                <button class="btn mini" type="button" data-copy="r-username">کپی نام</button>
-                <button class="btn mini" type="button" data-copy="r-password">کپی رمز</button>
-                <button class="btn mini" type="button" data-copy="r-sub">کپی لینک</button>
+              <div class="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>#</th>
+                      <th data-i18n="field.username">نام کاربری</th>
+                      <th data-i18n="field.password">رمز عبور</th>
+                      <th data-i18n="field.plan">پلن</th>
+                      <th data-i18n="field.sub">لینک ساب</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bulk-body"></tbody>
+                </table>
               </div>
-            </div>
+              <div id="bulk-errors" class="error-list hidden"></div>
+            </section>
 
-            <div id="result-empty" class="empty-state">
-              <div class="empty-icon">✦</div>
-              <p class="muted small">فرم را پر کنید؛ نتیجه با تمام جزئیات اینجا ظاهر می‌شود.</p>
-            </div>
-          </section>
-        </div>
+            <!-- users -->
+            <section class="card table-card">
+              <div class="card-head table-head">
+                <div>
+                  <h2 data-i18n="users.list">کاربران</h2>
+                  <p class="muted tiny" id="users-count">—</p>
+                </div>
+                <div class="table-tools">
+                  <label class="search">
+                    <input id="users-search" type="search" data-i18n-ph="users.search" placeholder="جستجوی نام کاربری…" />
+                  </label>
+                  <button class="btn ghost sm" id="btn-refresh" type="button" data-i18n="action.refresh">به‌روزرسانی</button>
+                </div>
+              </div>
 
-        <!-- bulk result -->
-        <section class="card hidden" id="bulk-result-card">
-          <div class="card-head">
-            <div>
-              <h2>نتیجه ساخت گروهی</h2>
-              <p class="muted tiny" id="bulk-summary">—</p>
-            </div>
-            <div class="row-actions">
-              <button class="btn mini" type="button" id="btn-bulk-copy">کپی همه</button>
-              <button class="btn mini" type="button" id="btn-bulk-csv">دانلود CSV</button>
-            </div>
-          </div>
-          <div class="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>نام کاربری</th>
-                  <th>رمز عبور</th>
-                  <th>پلن</th>
-                  <th>لینک ساب</th>
-                </tr>
-              </thead>
-              <tbody id="bulk-body"></tbody>
-            </table>
-          </div>
-          <div id="bulk-errors" class="error-list hidden"></div>
-        </section>
-
-        <!-- users -->
-        <section class="card table-card">
-          <div class="card-head table-head">
-            <div>
-              <h2>کاربران</h2>
-              <p class="muted tiny" id="users-count">—</p>
-            </div>
-            <div class="table-tools">
-              <label class="search">
-                <input id="users-search" type="search" placeholder="جستجوی نام کاربری…" />
-              </label>
-              <button class="btn ghost sm" id="btn-refresh" type="button">به‌روزرسانی</button>
-            </div>
+              <div class="table-scroll">
+                <table class="users-table">
+                  <thead>
+                    <tr>
+                      <th data-i18n="field.user">کاربر</th>
+                      <th data-i18n="field.plan">پلن</th>
+                      <th data-i18n="field.usage">مصرف</th>
+                      <th data-i18n="field.expiry">انقضا</th>
+                      <th data-i18n="field.status">وضعیت</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="users-body"></tbody>
+                </table>
+              </div>
+              <p id="users-empty" class="muted small hidden" data-i18n="users.empty">کاربری ثبت نشده است.</p>
+            </section>
           </div>
 
-          <div class="table-scroll">
-            <table class="users-table">
-              <thead>
-                <tr>
-                  <th>کاربر</th>
-                  <th>پلن</th>
-                  <th>مصرف</th>
-                  <th>انقضا</th>
-                  <th>وضعیت</th>
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody id="users-body"></tbody>
-            </table>
+          <!-- ================= pane: settings ================= -->
+          <div id="pane-settings" class="pane hidden" role="tabpanel">
+            <div id="config-banner" class="banner hidden"></div>
+
+            <div class="settings-grid">
+              <section class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 data-i18n="settings.panel">وضعیت پنل</h2>
+                    <p class="muted tiny" data-i18n="settings.panelSub">اتصال زنده به پاسارگارد</p>
+                  </div>
+                  <span id="set-panel-pill" class="pill neutral"><i class="dot"></i><span class="pill-text">—</span></span>
+                </div>
+
+                <dl class="kv-list">
+                  <div><dt data-i18n="settings.version">نسخه پنل</dt><dd><code id="set-version">—</code></dd></div>
+                  <div><dt data-i18n="settings.groups">گروه‌ها</dt><dd id="set-groups">—</dd></div>
+                  <div><dt data-i18n="settings.defaultGroup">گروه پیش‌فرض</dt><dd id="set-default-group">—</dd></div>
+                  <div><dt data-i18n="settings.subPath">مسیر لینک ساب</dt><dd><code id="set-subpath">—</code></dd></div>
+                  <div><dt data-i18n="settings.timeout">تایم‌اوت درخواست</dt><dd id="set-timeout">—</dd></div>
+                  <div><dt data-i18n="settings.cache">کش نتایج</dt><dd id="set-cache">—</dd></div>
+                  <div><dt data-i18n="settings.fallbacks">آدرس جایگزین پنل</dt><dd id="set-fallbacks">—</dd></div>
+                  <div><dt data-i18n="settings.support">پشتیبانی</dt><dd><a id="set-support" class="link" href="#" target="_blank" rel="noopener">—</a></dd></div>
+                </dl>
+
+                <div class="row-actions">
+                  <button class="btn primary sm" id="set-ping" type="button" data-i18n="action.ping">تست اتصال</button>
+                  <button class="btn ghost sm" id="set-reload" type="button" data-i18n="action.refresh">به‌روزرسانی</button>
+                </div>
+                <p class="muted tiny" id="set-checked">—</p>
+              </section>
+
+              <section class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 data-i18n="settings.access">دسترسی‌های ادمین</h2>
+                    <p class="muted tiny" data-i18n="settings.accessSub">کلیدهایی که هوک از env می‌خواند</p>
+                  </div>
+                </div>
+                <ul class="check-list" id="set-checks"></ul>
+                <p class="hint" data-i18n="settings.accessHint">مقادیر این کلیدها هرگز به مرورگر فرستاده نمی‌شوند؛ فقط «تنظیم شده / تنظیم نشده» مشخص است.</p>
+              </section>
+
+              <section class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 data-i18n="settings.app">کانال آپدیت اپ</h2>
+                    <p class="muted tiny"><span data-i18n="settings.appSub">پاسخ</span> <code>/api/magsin/app-version</code></p>
+                  </div>
+                  <span id="set-app-state" class="pill neutral"><i class="dot"></i><span class="pill-text">—</span></span>
+                </div>
+                <dl class="kv-list">
+                  <div><dt>versionCode</dt><dd><code id="set-app-code">—</code></dd></div>
+                  <div><dt data-i18n="settings.appName">نام نسخه</dt><dd><code id="set-app-name">—</code></dd></div>
+                  <div><dt data-i18n="settings.appUrl">لینک APK</dt><dd><code id="set-app-url" class="wrap">—</code></dd></div>
+                  <div><dt data-i18n="settings.appNotes">یادداشت</dt><dd id="set-app-notes">—</dd></div>
+                </dl>
+                <div class="row-actions">
+                  <button class="btn mini hidden" id="set-app-copy" type="button" data-i18n="settings.copyApk">کپی لینک APK</button>
+                </div>
+                <p class="hint" data-i18n="settings.appHint">اپ فقط وقتی نسخهٔ جدید را پیشنهاد می‌دهد که versionCode از نسخهٔ نصب‌شده بزرگ‌تر باشد. برای خاموش کردن، مقدار ۰ بگذارید.</p>
+              </section>
+
+              <section class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 data-i18n="settings.session">نشست</h2>
+                    <p class="muted tiny" data-i18n="settings.sessionSub">امنیت دسترسی</p>
+                  </div>
+                </div>
+                <dl class="kv-list">
+                  <div><dt data-i18n="settings.sessionType">نوع نشست</dt><dd data-i18n="settings.sessionValue">سوپر‌یوزر PocketBase</dd></div>
+                  <div><dt data-i18n="settings.tokenStore">محل نگهداری توکن</dt><dd><code>sessionStorage</code></dd></div>
+                  <div><dt data-i18n="settings.lifetime">طول عمر</dt><dd data-i18n="settings.lifetimeValue">تا بستن تب</dd></div>
+                </dl>
+                <div class="row-actions">
+                  <button class="btn danger sm" id="set-logout" type="button" data-i18n="action.signOutPanel">خروج از پنل</button>
+                </div>
+                <p class="hint" data-i18n="settings.sessionHint">توکن فقط در همین تب می‌ماند و با بستن آن پاک می‌شود. برای دسترسی از راه دور از تونل SSH استفاده کنید.</p>
+              </section>
+            </div>
           </div>
-          <p id="users-empty" class="muted small hidden">کاربری ثبت نشده است.</p>
-        </section>
+
+          <footer class="page-foot muted tiny" data-i18n="foot.note">Magsin · دسترسی محدود به مدیر سیستم</footer>
+        </main>
       </div>
-
-      <!-- ================= tab: settings ================= -->
-      <div id="pane-settings" class="pane hidden" role="tabpanel">
-        <div id="config-banner" class="banner hidden"></div>
-
-        <div class="settings-grid">
-          <section class="card">
-            <div class="card-head">
-              <div>
-                <h2>وضعیت پنل</h2>
-                <p class="muted tiny">اتصال زنده به پاسارگارد</p>
-              </div>
-              <span id="set-panel-pill" class="pill neutral"><i class="dot"></i><span class="pill-text">—</span></span>
-            </div>
-
-            <dl class="kv-list">
-              <div><dt>نسخه پنل</dt><dd><code id="set-version">—</code></dd></div>
-              <div><dt>گروه‌ها</dt><dd id="set-groups">—</dd></div>
-              <div><dt>گروه پیش‌فرض</dt><dd id="set-default-group">—</dd></div>
-              <div><dt>مسیر لینک ساب</dt><dd><code id="set-subpath">—</code></dd></div>
-              <div><dt>تایم‌اوت درخواست</dt><dd id="set-timeout">—</dd></div>
-              <div><dt>کش نتایج</dt><dd id="set-cache">—</dd></div>
-              <div><dt>آدرس جایگزین پنل</dt><dd id="set-fallbacks">—</dd></div>
-              <div><dt>پشتیبانی</dt><dd><a id="set-support" class="link" href="#" target="_blank" rel="noopener">—</a></dd></div>
-            </dl>
-
-            <div class="row-actions">
-              <button class="btn primary sm" id="set-ping" type="button">تست اتصال</button>
-              <button class="btn ghost sm" id="set-reload" type="button">به‌روزرسانی</button>
-            </div>
-            <p class="muted tiny" id="set-checked">—</p>
-          </section>
-
-          <section class="card">
-            <div class="card-head">
-              <div>
-                <h2>دسترسی‌های ادمین</h2>
-                <p class="muted tiny">کلیدهایی که هوک از env می‌خواند</p>
-              </div>
-            </div>
-            <ul class="check-list" id="set-checks"></ul>
-            <p class="hint">مقادیر این کلیدها هرگز به مرورگر فرستاده نمی‌شوند؛ فقط «تنظیم شده / تنظیم نشده» مشخص است.</p>
-          </section>
-
-          <section class="card">
-            <div class="card-head">
-              <div>
-                <h2>کانال آپدیت اپ</h2>
-                <p class="muted tiny">پاسخ <code>/api/magsin/app-version</code></p>
-              </div>
-              <span id="set-app-state" class="pill neutral"><i class="dot"></i><span class="pill-text">—</span></span>
-            </div>
-            <dl class="kv-list">
-              <div><dt>versionCode</dt><dd><code id="set-app-code">—</code></dd></div>
-              <div><dt>نام نسخه</dt><dd><code id="set-app-name">—</code></dd></div>
-              <div><dt>لینک APK</dt><dd><code id="set-app-url" class="wrap">—</code></dd></div>
-              <div><dt>یادداشت</dt><dd id="set-app-notes">—</dd></div>
-            </dl>
-            <div class="row-actions">
-              <button class="btn mini hidden" id="set-app-copy" type="button">کپی لینک APK</button>
-            </div>
-            <p class="hint">اپ فقط وقتی نسخهٔ جدید را پیشنهاد می‌دهد که <code>versionCode</code> از نسخهٔ نصب‌شده بزرگ‌تر باشد. برای خاموش کردن، مقدار ۰ بگذارید.</p>
-          </section>
-
-          <section class="card">
-            <div class="card-head">
-              <div>
-                <h2>نشست</h2>
-                <p class="muted tiny">امنیت دسترسی</p>
-              </div>
-            </div>
-            <dl class="kv-list">
-              <div><dt>نوع نشست</dt><dd>سوپر‌یوزر PocketBase</dd></div>
-              <div><dt>محل نگهداری توکن</dt><dd><code>sessionStorage</code></dd></div>
-              <div><dt>طول عمر</dt><dd>تا بستن تب</dd></div>
-            </dl>
-            <div class="row-actions">
-              <button class="btn danger sm" id="set-logout" type="button">خروج از پنل</button>
-            </div>
-            <p class="hint">توکن فقط در همین تب می‌ماند و با بستن آن پاک می‌شود. برای دسترسی از راه دور از تونل SSH استفاده کنید.</p>
-          </section>
-        </div>
-      </div>
-
-      <footer class="page-foot muted tiny">Magsin · دسترسی محدود به مدیر سیستم</footer>
     </section>
 
     <!-- confirm modal -->
     <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
       <div class="modal-card card">
-        <h3 id="modal-title">حذف کاربر</h3>
+        <h3 id="modal-title" data-i18n="modal.title">حذف کاربر</h3>
         <p id="modal-text" class="muted small"></p>
         <div class="row-actions end">
-          <button class="btn ghost sm" id="modal-cancel" type="button">انصراف</button>
-          <button class="btn danger sm" id="modal-confirm" type="button">حذف</button>
+          <button class="btn ghost sm" id="modal-cancel" type="button" data-i18n="modal.cancel">انصراف</button>
+          <button class="btn danger sm" id="modal-confirm" type="button" data-i18n="modal.delete">حذف</button>
         </div>
       </div>
     </div>

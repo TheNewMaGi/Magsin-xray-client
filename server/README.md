@@ -137,10 +137,10 @@ Creating a customer is one form:
 | validity | 30/60/90/180/365 days, an exact date, or never |
 | group | PasarGuard group applied to the new user |
 
-The page is split into three tabs, and the last one you opened is remembered for
-the browser tab:
+The layout is a fixed sidebar (Pasargard-style) with three sections; the last one
+you opened is remembered for the browser tab:
 
-| Tab | Contents |
+| Section | Contents |
 | --- | --- |
 | آمار | five KPIs (users, active, expiring in 7 days, allocated quota, new in 7 days), a status breakdown (paused, expired, no subscription, unlimited), two share meters, and the fourteen day creation chart |
 | کاربران | the users table (search, per-row usage bars, status pills, copy-subscription/delete) plus the create form with its **single** / **bulk** sub-tabs and the result cards |
@@ -149,6 +149,18 @@ the browser tab:
 The bulk form takes a count (1–50), a username length and one plan, then shows
 the credentials with copy-all and a CSV download. The user list is loaded on
 demand (it does live panel lookups), so opening the panel only fetches stats.
+
+The header of the sidebar carries two switches, both kept in `localStorage`:
+
+| Switch | Effect |
+| --- | --- |
+| فا / EN | Persian (RTL) or English (LTR): every label, placeholder, number and date is translated by the `I18N` table in `app.js` |
+| حالت روشن / تاریک | light or dark theme, driven by `data-theme` on `<html>` |
+
+The panel bundles the Vazir web font (`Vazirmatn` Regular/Medium/SemiBold/Bold,
+`pb_public/panel/fonts/`) instead of loading a CDN font. It is a static folder,
+so a panel-only change needs no container rebuild: `git pull` and reload the
+page.
 
 On submit `pb_hooks/lib/admin.js`:
 
