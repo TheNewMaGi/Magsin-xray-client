@@ -67,85 +67,202 @@ routerAdd("GET", "/api/magsin/status", (e) =>
 );
 
 // --- admin panel ----------------------------------------------------------
-// Gated on a PocketBase superuser token: the web panel logs in with the same
-// credentials as the PocketBase dashboard.
+// PocketBase verifies the password; that token is only accepted by
+// /admin/session, which turns it into a short-lived panel session (and asks
+// for the TOTP code when enabled). Every other route reads the session from
+// the X-Magsin-Session header, so a stolen password token alone cannot drive
+// the panel and sessions can be revoked instantly.
+
+// Each handler name is inlined: PocketBase does not keep a .pb.js file's
+// local variables inside route callbacks, so a helper closure would lose it.
+routerAdd(
+    "POST",
+    "/api/magsin/admin/session",
+    (e) => require(__hooks + "/lib/admin.js").handleCreateSession(e),
+    $apis.requireAuth("_superusers")
+);
 
 routerAdd(
     "GET",
     "/api/magsin/admin/meta",
-    (e) => require(__hooks + "/lib/admin.js").handleMeta(e),
-    $apis.requireAuth("_superusers")
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleMeta")
 );
 
 routerAdd(
     "POST",
     "/api/magsin/admin/ping",
-    (e) => require(__hooks + "/lib/admin.js").handlePing(e),
-    $apis.requireAuth("_superusers")
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handlePing")
 );
 
 routerAdd(
     "POST",
-    "/api/magsin/admin/users",
-    (e) => require(__hooks + "/lib/admin.js").handleCreateUser(e),
-    $apis.requireAuth("_superusers")
+    "/api/magsin/admin/logout",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleLogout")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/admin/security",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleSecurity")
+);
+
+routerAdd(
+    "PATCH",
+    "/api/magsin/admin/security",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleUpdateSecurity")
 );
 
 routerAdd(
     "POST",
-    "/api/magsin/admin/users/bulk",
-    (e) => require(__hooks + "/lib/admin.js").handleBulkCreate(e),
-    $apis.requireAuth("_superusers")
+    "/api/magsin/admin/2fa/setup",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handle2faSetup")
+);
+
+routerAdd(
+    "POST",
+    "/api/magsin/admin/2fa/enable",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handle2faEnable")
+);
+
+routerAdd(
+    "POST",
+    "/api/magsin/admin/2fa/disable",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handle2faDisable")
 );
 
 routerAdd(
     "GET",
     "/api/magsin/admin/stats",
-    (e) => require(__hooks + "/lib/admin.js").handleStats(e),
-    $apis.requireAuth("_superusers")
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleStats")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/admin/health",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleHealth")
+);
+
+routerAdd(
+    "POST",
+    "/api/magsin/admin/reconcile",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleReconcile")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/admin/telemetry",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleTelemetry")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/admin/support",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleSupportMessages")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/admin/audit",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleAudit")
+);
+
+routerAdd(
+    "POST",
+    "/api/magsin/admin/users",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleCreateUser")
+);
+
+routerAdd(
+    "POST",
+    "/api/magsin/admin/users/bulk",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleBulkCreate")
+);
+
+routerAdd(
+    "POST",
+    "/api/magsin/admin/renew",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleBulkRenew")
 );
 
 routerAdd(
     "GET",
     "/api/magsin/admin/users",
-    (e) => require(__hooks + "/lib/admin.js").handleListUsers(e),
-    $apis.requireAuth("_superusers")
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleListUsers")
 );
 
 routerAdd(
     "GET",
-    "/api/magsin/admin/users/{id}",
-    (e) => require(__hooks + "/lib/admin.js").handleGetUser(e),
-    $apis.requireAuth("_superusers")
-);
-
-routerAdd(
-    "PATCH",
-    "/api/magsin/admin/users/{id}",
-    (e) => require(__hooks + "/lib/admin.js").handleUpdateUser(e),
-    $apis.requireAuth("_superusers")
-);
-
-routerAdd(
-    "POST",
-    "/api/magsin/admin/users/{id}/revoke-sub",
-    (e) => require(__hooks + "/lib/admin.js").handleRevokeSubscription(e),
-    $apis.requireAuth("_superusers")
+    "/api/magsin/admin/export.csv",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleExportUsers")
 );
 
 routerAdd(
     "GET",
     "/api/magsin/admin/user-status",
-    (e) => require(__hooks + "/lib/admin.js").handleUserStatus(e),
-    $apis.requireAuth("_superusers")
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleUserStatus")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/admin/users/{id}",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleGetUser")
+);
+
+routerAdd(
+    "PATCH",
+    "/api/magsin/admin/users/{id}",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleUpdateUser")
 );
 
 routerAdd(
     "DELETE",
     "/api/magsin/admin/users/{id}",
-    (e) => require(__hooks + "/lib/admin.js").handleDeleteUser(e),
-    $apis.requireAuth("_superusers")
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleDeleteUser")
 );
+
+routerAdd(
+    "POST",
+    "/api/magsin/admin/users/{id}/revoke-sub",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleRevokeSubscription")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/admin/users/{id}/payments",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handlePayments")
+);
+
+routerAdd(
+    "POST",
+    "/api/magsin/admin/users/{id}/payments",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handlePayments")
+);
+
+routerAdd(
+    "DELETE",
+    "/api/magsin/admin/payments/{id}",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleDeletePayment")
+);
+
+routerAdd(
+    "GET",
+    "/api/magsin/admin/presets",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handlePresets")
+);
+
+routerAdd(
+    "POST",
+    "/api/magsin/admin/presets",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleCreatePreset")
+);
+
+routerAdd(
+    "DELETE",
+    "/api/magsin/admin/presets/{id}",
+    (e) => require(__hooks + "/lib/admin.js").dispatch(e, "handleDeletePreset")
+);
+
+
 
 // A locked account must not be able to sign in at all. Checked here (not only
 // in /me) because the app logs in straight against the users collection.

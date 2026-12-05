@@ -10,6 +10,7 @@ import com.magsin.vpn.data.prefs.ThemeMode
 import com.magsin.vpn.data.repo.AppUpdate
 import com.magsin.vpn.data.repo.AuthRepository
 import com.magsin.vpn.data.repo.SubscriptionRepository
+import com.magsin.vpn.data.repo.Telemetry
 import com.magsin.vpn.data.repo.UpdateRepository
 import com.magsin.vpn.domain.model.MagsinError
 import com.magsin.vpn.domain.model.ServerConfig
@@ -34,6 +35,12 @@ data class PasswordChangeState(
     val success: Boolean = false,
 )
 
+data class ReportState(
+    val sending: Boolean = false,
+    val sent: Boolean = false,
+    val done: Boolean = false,
+)
+
 @HiltViewModel
 class AccountViewModel @Inject constructor(
     private val authRepository: AuthRepository,
@@ -41,7 +48,12 @@ class AccountViewModel @Inject constructor(
     private val appSettings: AppSettings,
     private val updateRepository: UpdateRepository,
     private val vpnManager: VpnManager,
+    private val telemetry: Telemetry,
 ) : ViewModel() {
+
+    /** Progress of "send diagnostics to support" (panel, not the share sheet). */
+    private val _reportState = MutableStateFlow(ReportState())
+    val reportState: StateFlow<ReportState> = _reportState.asStateFlow()
 
     val subscription: StateFlow<Subscription?> = subscriptionRepository.subscription
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -102,6 +114,23 @@ class AccountViewModel @Inject constructor(
             listOfNotNull(failure.code, failure.detail).joinToString(": ")
         },
     )
+
+    /**
+     * Sends the same redacted report through the API, so it lands in the
+     * panel's support inbox instead of the user's share sheet.
+     */
+    fun sendReportToSupport() {
+        if (_reportState.value.sending) return
+        _reportState.value = ReportState(sending = true)
+        viewModelScope.launch {
+            val ok = telemetry.sendSupportReport(diagnosticsReport())
+            _reportState.value = ReportState(sent = ok, done = true)
+        }
+    }
+
+    fun resetReportState() {
+        _reportState.value = ReportState()
+    }
 
     fun checkForUpdate() {
         viewModelScope.launch { updateRepository.check(force = true) }

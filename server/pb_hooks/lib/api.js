@@ -17,7 +17,14 @@ var $links = require(__hooks + "/lib/links.js");
 var MagsinError = $errors.MagsinError;
 
 /** Event types the app may report (anything else is rejected). */
-var EVENT_TYPES = { connected: true, configs_ok: true, connect_failed: true };
+var EVENT_TYPES = {
+    connected: true,
+    configs_ok: true,
+    connect_failed: true,
+    handshake_failed: true,
+    configs_failed: true,
+    support_report: true,
+};
 
 function noStore(e) {
     e.response.header().set("Cache-Control", "no-store, max-age=0");
@@ -291,6 +298,8 @@ function handleEvent(e) {
         event.set("app_version", String(body.app_version || "").slice(0, 40));
         event.set("device", String(body.device || "").slice(0, 60));
         event.set("detail", String(body.detail || "").slice(0, 80));
+        // Support messages need more room than the one-line failure reason.
+        event.set("text", String(body.message || body.text || "").slice(0, 500));
         event.set("last_at", new Date().toISOString());
         event.set("count", (existing ? existing.getInt("count") : 0) + 1);
         e.app.save(event);

@@ -24,6 +24,8 @@ var $config = require(__hooks + "/lib/config.js");
 var $errors = require(__hooks + "/lib/errors.js");
 var $pgAdmin = require(__hooks + "/lib/pgadmin.js");
 var $pg = require(__hooks + "/lib/pasarguard.js");
+var $auth = require(__hooks + "/lib/adminauth.js");
+var $ops = require(__hooks + "/lib/ops.js");
 
 var MagsinError = $errors.MagsinError;
 
@@ -266,6 +268,8 @@ function publicUser(record) {
         plan_note: record.getString("plan_note"),
         is_active: record.getBool("is_active"),
         is_locked: record.getBool("is_locked"),
+        panel_state: record.getString("panel_state"),
+        panel_checked_at: record.getString("panel_checked_at"),
         data_limit_bytes: limit === null || limit === undefined ? 0 : Number(limit),
         // PocketBase stores "YYYY-MM-DD HH:mm:ss.sssZ"; send proper ISO to the
         // browser so every Date parser accepts it.
@@ -280,7 +284,7 @@ function publicUser(record) {
 // --- handlers -------------------------------------------------------------
 
 /** GET /api/magsin/admin/meta */
-function handleMeta(e) {
+function handleMeta(e, admin) {
     try {
         var groups = [];
         var panelOk = false;
@@ -310,6 +314,11 @@ function handleMeta(e) {
             },
             // Read-only view of the non-secret settings, for the panel's
             // settings tab. Never expose tokens, passwords or the panel URL.
+            admin: {
+                email: admin ? admin.email : "",
+            },
+            security: securityState(admin),
+            presets: $ops.listPresets(),
             runtime: {
                 timeout_ms: $config.pgTimeoutMs(),
                 cache_ttl: $config.cacheTtl(),
@@ -418,7 +427,7 @@ function createProvisionedUser(e, options) {
 }
 
 /** POST /api/magsin/admin/users */
-function handleCreateUser(e) {
+function handleCreateUser(e, admin) {
     try {
         var body = readBody(e);
 
@@ -450,6 +459,10 @@ function handleCreateUser(e) {
             inboundTags: groups.inboundTags,
         });
 
+        $ops.audit(e, admin, "create_user", username, result.record.id, {
+            plan: result.record.getString("plan_note"),
+        });
+
         noStore(e);
         return e.json(201, {
             user: publicUser(result.record),
@@ -472,7 +485,7 @@ function handleCreateUser(e) {
 }
 
 /** POST /api/magsin/admin/users/bulk */
-function handleBulkCreate(e) {
+function handleBulkCreate(e, admin) {
     try {
         var body = readBody(e);
         var count = Math.round(toFiniteNumber(body.count) || 0);
@@ -522,6 +535,12 @@ function handleBulkCreate(e) {
             }
         }
 
+        $ops.audit(e, admin, "bulk_create", "users", "", {
+            requested: count,
+            created: created.length,
+            failed: errors.length,
+        });
+
         noStore(e);
         return e.json(created.length > 0 ? 201 : 422, {
             requested: count,
@@ -548,6 +567,7 @@ function handleStats(e) {
             paused: 0,
             without_subscription: 0,
             expiring_7d: 0,
+            expiring_3d: 0,
             expired: 0,
             quota_bytes: 0,
             created_7d: 0,
@@ -581,7 +601,10 @@ function handleStats(e) {
                 var expireAt = Date.parse(String(expireRaw).replace(" ", "T"));
                 if (!isNaN(expireAt)) {
                     if (expireAt < now) totals.expired++;
-                    else if (expireAt - now <= 7 * dayMs) totals.expiring_7d++;
+                    else {
+                        if (expireAt - now <= 7 * dayMs) totals.expiring_7d++;
+                        if (expireAt - now <= 3 * dayMs) totals.expiring_3d++;
+                    }
                 }
             }
 
@@ -610,13 +633,59 @@ function handleStats(e) {
         }
 
         noStore(e);
-        return e.json(200, { totals: totals, series: series, panel: panel });
+        return e.json(200, {
+            totals: totals,
+            series: series,
+            panel: panel,
+            revenue: $ops.revenueSummary(),
+            telemetry: $ops.telemetrySummary(),
+            support: $ops.supportMessages(20),
+        });
     } catch (err) {
         return fail(e, err);
     }
 }
 
-/** GET /api/magsin/admin/users?page=1&perPage=25&live=1 */
+/** PocketBase stores text dates as `YYYY-MM-DD HH:mm:ss.sssZ`. */
+function pbDate(ms) {
+    return new Date(ms).toISOString().replace("T", " ");
+}
+
+/** Builds the users filter shared by the list, the export and bulk actions. */
+function userFilter(query) {
+    var filters = [];
+    var q = String(query.q || "").trim().slice(0, 60);
+    if (q) {
+        var like = $ops.quote(q);
+        filters.push("(username ~ " + like + " || plan_note ~ " + like + ")");
+    }
+
+    var now = Date.now();
+    var status = String(query.status || "").trim();
+    if (status === "expiring") {
+        var days = Math.min(30, Math.max(1, parseInt(query.days || "3", 10) || 3));
+        filters.push("expire_at != \"\" && expire_at >= " + $ops.quote(pbDate(now)));
+        filters.push("expire_at <= " + $ops.quote(pbDate(now + days * 86400000)));
+    } else if (status === "expired") {
+        filters.push("expire_at != \"\" && expire_at < " + $ops.quote(pbDate(now)));
+    } else if (status === "locked") {
+        filters.push("is_locked = true");
+    } else if (status === "nosub") {
+        filters.push("pg_sub_url = \"\"");
+    } else if (status === "active") {
+        filters.push("is_active = true && is_locked = false");
+    }
+
+    // limit without a search is passed as `?limit=0`.
+    return filters.join(" && ");
+}
+
+/**
+ * GET /api/magsin/admin/users?page=1&perPage=25&live=1&q=&status=expiring&days=3
+ *
+ * Server-side search/filter is intentional: the client used to filter only the
+ * page it had loaded, which hid users once there were more than one page.
+ */
 function handleListUsers(e) {
     try {
         var info = e.requestInfo();
@@ -624,10 +693,11 @@ function handleListUsers(e) {
         var page = Math.max(1, parseInt(query.page || "1", 10) || 1);
         var perPage = Math.min(100, Math.max(1, parseInt(query.perPage || "25", 10) || 25));
         var live = String(query.live || "") === "1";
+        var filter = userFilter(query);
 
         var result = e.app.findRecordsByFilter(
             "users",
-            "",
+            filter,
             "-created",
             perPage,
             (page - 1) * perPage
@@ -662,13 +732,38 @@ function handleListUsers(e) {
             users.push(item);
         }
 
+        var total = 0;
+        try {
+            total = e.app.countRecords("users", filter);
+        } catch (err) {
+            total = users.length;
+        }
+
         noStore(e);
         return e.json(200, {
             page: page,
             perPage: perPage,
-            totalItems: e.app.countRecords("users"),
+            totalItems: total,
             items: users,
         });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/** GET /api/magsin/admin/export.csv - the same filter as the list, no secrets. */
+function handleExportUsers(e) {
+    try {
+        var info = e.requestInfo();
+        var query = info ? info.query : {};
+        var filter = userFilter(query);
+        var records = e.app.findRecordsByFilter("users", filter, "-created", 2000, 0);
+        var csv = $ops.usersCsv(records);
+
+        e.response.header().set("Content-Type", "text/csv; charset=utf-8");
+        e.response.header().set("Content-Disposition", "attachment; filename=magsin-users.csv");
+        e.response.header().set("Cache-Control", "no-store, max-age=0");
+        return e.string(200, csv);
     } catch (err) {
         return fail(e, err);
     }
@@ -750,7 +845,7 @@ function handleUserStatus(e) {
 }
 
 /** DELETE /api/magsin/admin/users/{id} */
-function handleDeleteUser(e) {
+function handleDeleteUser(e, admin) {
     try {
         var id = e.request.pathValue("id");
         var record;
@@ -770,6 +865,10 @@ function handleDeleteUser(e) {
         }
 
         e.app.delete(record);
+
+        $ops.audit(e, admin, "delete_user", record.getString("username"), id, {
+            username: record.getString("username"),
+        });
 
         noStore(e);
         return e.json(200, { ok: true });
@@ -862,7 +961,7 @@ function handleGetUser(e) {
  * Panel fields are only sent when they changed, so a password/lock-only edit
  * still works while the panel is down.
  */
-function handleUpdateUser(e) {
+function handleUpdateUser(e, admin) {
     try {
         var id = e.request.pathValue("id");
         var record;
@@ -875,6 +974,12 @@ function handleUpdateUser(e) {
         var body = readBody(e);
         var changes = {};
         var panelTouched = false;
+        var before = {
+            gb: recordGb(record),
+            expire: recordExpire(record),
+            is_locked: record.getBool("is_locked"),
+            is_active: record.getBool("is_active"),
+        };
 
         if (body.data_limit_gb !== undefined && body.data_limit_gb !== null && body.data_limit_gb !== "") {
             var gb = toFiniteNumber(body.data_limit_gb);
@@ -960,6 +1065,17 @@ function handleUpdateUser(e) {
             );
         }
 
+        $ops.audit(e, admin, "update_user", record.getString("username"), record.id, {
+            before: before,
+            after: {
+                gb: recordGb(record),
+                expire: recordExpire(record),
+                is_locked: record.getBool("is_locked"),
+                is_active: record.getBool("is_active"),
+            },
+            password: !!(body.password && String(body.password) !== ""),
+        });
+
         noStore(e);
         return e.json(200, {
             user: publicUser(record),
@@ -971,7 +1087,7 @@ function handleUpdateUser(e) {
 }
 
 /** POST /api/magsin/admin/users/{id}/revoke-sub */
-function handleRevokeSubscription(e) {
+function handleRevokeSubscription(e, admin) {
     try {
         var id = e.request.pathValue("id");
         var record;
@@ -991,6 +1107,10 @@ function handleRevokeSubscription(e) {
             console.error("magsin-admin: could not store the revoked link for " + panelUsername);
         }
 
+        $ops.audit(e, admin, "revoke_sub", record.getString("username"), record.id, {
+            subscription_url_changed: true,
+        });
+
         noStore(e);
         return e.json(200, { subscription_url: result.subscription_url });
     } catch (err) {
@@ -998,16 +1118,489 @@ function handleRevokeSubscription(e) {
     }
 }
 
-module.exports = {
+// --- sessions, 2FA and security settings ---------------------------------
+
+function adminEmail(record) {
+    try {
+        return String(record.email());
+    } catch (err) {
+        return String(record.get("email") || "");
+    }
+}
+
+function securityState(admin) {
+    var settings = admin ? $auth.ensureSettings(admin.admin_id) : null;
+    return {
+        totp_enabled: settings ? settings.getBool("totp_enabled") : false,
+        auto_lock_expired: settings ? settings.getBool("auto_lock_expired") : false,
+        session_hours: Math.round($auth.SESSION_TTL_SECONDS / 3600),
+        idle_minutes: Math.round($auth.IDLE_SECONDS / 60),
+        email: admin ? admin.email : "",
+    };
+}
+
+/**
+ * POST /api/magsin/admin/session
+ *
+ * The only route behind PocketBase's superuser auth. Exchanges the password
+ * token for a panel session, asking for the TOTP code when it is enabled.
+ */
+function handleCreateSession(e) {
+    try {
+        var body = readBody(e);
+        var adminId = e.auth.id;
+        var email = adminEmail(e.auth);
+        var settings = $auth.ensureSettings(adminId);
+        $auth.assertNotLocked(settings);
+
+        var enabled = settings.getBool("totp_enabled");
+        if (enabled) {
+            var code = String(body.totp || "").trim();
+            if (!code) {
+                noStore(e);
+                return e.json(401, {
+                    error: "totp_required",
+                    message: "کد تأیید دو مرحله‌ای را وارد کنید.",
+                    totp_required: true,
+                });
+            }
+            if (!$auth.verifyTotp(settings.getString("totp_secret"), code)) {
+                $auth.registerFailure(settings);
+            }
+            $auth.resetFailures(settings);
+        }
+
+        var session = $auth.createSession(e, adminId, email);
+        $ops.audit(e, { admin_id: adminId, email: email, ip: $auth.clientIp(e) }, "login", "panel", "", {
+            totp: enabled,
+            ip: $auth.clientIp(e),
+        });
+
+        noStore(e);
+        return e.json(200, {
+            token: session.token,
+            expires_at: session.expires_at,
+            idle_seconds: session.idle_seconds,
+            totp_enabled: enabled,
+            admin: { id: adminId, email: email },
+            security: securityState({ admin_id: adminId, email: email }),
+        });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/** POST /api/magsin/admin/logout */
+function handleLogout(e, admin) {
+    $auth.deleteSession(e);
+    $ops.audit(e, admin, "logout", "panel", "", {});
+    noStore(e);
+    return e.json(200, { ok: true });
+}
+
+/** GET /api/magsin/admin/security */
+function handleSecurity(e, admin) {
+    noStore(e);
+    return e.json(200, securityState(admin));
+}
+
+/** PATCH /api/magsin/admin/security - auto-pause expired accounts. */
+function handleUpdateSecurity(e, admin) {
+    try {
+        var body = readBody(e);
+        var settings = $auth.ensureSettings(admin.admin_id);
+        if (body.auto_lock_expired !== undefined) {
+            settings.set("auto_lock_expired", body.auto_lock_expired === true);
+            $app.save(settings);
+            $ops.audit(e, admin, "security_setting", "panel", admin.admin_id, {
+                auto_lock_expired: settings.getBool("auto_lock_expired"),
+            });
+        }
+        noStore(e);
+        return e.json(200, securityState(admin));
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/** POST /api/magsin/admin/2fa/setup - generates a secret, not yet enabled. */
+function handle2faSetup(e, admin) {
+    try {
+        var settings = $auth.ensureSettings(admin.admin_id);
+        if (settings.getBool("totp_enabled")) {
+            throw new MagsinError(409, "totp_already_enabled", "ورود دو مرحله‌ای فعال است. اول غیرفعالش کنید.");
+        }
+        var secret = $auth.newSecret();
+        settings.set("totp_secret", secret);
+        settings.set("totp_enabled", false);
+        $app.save(settings);
+
+        noStore(e);
+        return e.json(200, {
+            secret: secret,
+            uri: $auth.otpauthUri(admin.email, secret),
+        });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/** POST /api/magsin/admin/2fa/enable { code } */
+function handle2faEnable(e, admin) {
+    try {
+        var settings = $auth.ensureSettings(admin.admin_id);
+        var secret = settings.getString("totp_secret");
+        if (!secret) {
+            throw new MagsinError(422, "totp_not_started", "اول کلید دو مرحله‌ای را بسازید.");
+        }
+        var code = String(readBody(e).code || "").trim();
+        if (!$auth.verifyTotp(secret, code)) {
+            throw new MagsinError(422, "totp_invalid", "کد واردشده درست نیست. کد فعلی برنامه را وارد کنید.");
+        }
+        settings.set("totp_enabled", true);
+        $app.save(settings);
+        $ops.audit(e, admin, "2fa_enabled", "panel", admin.admin_id, {});
+
+        noStore(e);
+        return e.json(200, securityState(admin));
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/** POST /api/magsin/admin/2fa/disable { code } */
+function handle2faDisable(e, admin) {
+    try {
+        var settings = $auth.ensureSettings(admin.admin_id);
+        if (!settings.getBool("totp_enabled")) {
+            noStore(e);
+            return e.json(200, securityState(admin));
+        }
+        var code = String(readBody(e).code || "").trim();
+        if (!$auth.verifyTotp(settings.getString("totp_secret"), code)) {
+            throw new MagsinError(422, "totp_invalid", "کد واردشده درست نیست.");
+        }
+        settings.set("totp_enabled", false);
+        settings.set("totp_secret", "");
+        $app.save(settings);
+        $ops.audit(e, admin, "2fa_disabled", "panel", admin.admin_id, {});
+
+        noStore(e);
+        return e.json(200, securityState(admin));
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+// --- bulk renew -----------------------------------------------------------
+
+/**
+ * POST /api/magsin/admin/renew { ids, days, gb?, mode }
+ *
+ * Renews many subscriptions at once. `mode=extend` adds the days to the
+ * current expiry when it is still in the future (never losing paid time),
+ * `mode=now` starts from today. Also re-activates paused accounts.
+ */
+function handleBulkRenew(e, admin) {
+    try {
+        var body = readBody(e);
+        var ids = body.ids && body.ids.length !== undefined ? body.ids : [];
+        if (ids.length < 1 || ids.length > 100) {
+            throw new MagsinError(422, "invalid_ids", "بین ۱ تا ۱۰۰ کاربر را انتخاب کنید.");
+        }
+        var days = toFiniteNumber(body.days);
+        if (days === null || days <= 0 || days > 3650) {
+            throw new MagsinError(422, "invalid_expire_date", "تعداد روز باید بین ۱ تا ۳۶۵۰ باشد.");
+        }
+        var gb = body.data_limit_gb === undefined || body.data_limit_gb === "" ? null : toFiniteNumber(body.data_limit_gb);
+        if (gb !== null && (gb < 0 || gb > 100000)) {
+            throw new MagsinError(422, "invalid_data_limit", "حجم معتبر نیست.");
+        }
+        var mode = String(body.mode || "extend") === "now" ? "now" : "extend";
+        var now = Math.floor(Date.now() / 1000);
+
+        var renewed = [];
+        var errors = [];
+        for (var i = 0; i < ids.length; i++) {
+            var record;
+            try {
+                record = e.app.findRecordById("users", String(ids[i]));
+            } catch (err) {
+                errors.push({ id: ids[i], error: "not_found" });
+                continue;
+            }
+
+            var current = recordExpire(record);
+            var base = mode === "extend" && current > now ? current : now;
+            var expire = base + Math.round(days * 86400);
+            var changes = { expire: expire };
+            var gbFinal = recordGb(record);
+            if (gb !== null) {
+                changes.gb = gb;
+                changes.dataLimit = Math.round(gb * GB);
+                gbFinal = gb;
+            }
+
+            try {
+                var panelUsername = record.getString("pg_username") || record.getString("username");
+                var panelResult = $pgAdmin.updateUser(panelUsername, changes);
+
+                record.set("expire_at", new Date(expire * 1000).toISOString());
+                record.set("plan_note", planNote(gbFinal, expire));
+                if (changes.dataLimit !== undefined) record.set("data_limit_bytes", changes.dataLimit);
+                record.set("is_active", true);
+                if (panelResult && panelResult.subscription_url) record.set("pg_sub_url", panelResult.subscription_url);
+                e.app.save(record);
+
+                $ops.audit(e, admin, "renew", record.getString("username"), record.id, {
+                    days: days,
+                    mode: mode,
+                    gb: changes.gb !== undefined ? changes.gb : null,
+                    expire: expire,
+                });
+                renewed.push(publicUser(record));
+            } catch (err) {
+                errors.push({
+                    id: ids[i],
+                    username: record.getString("username"),
+                    error: $errors.isMagsinError(err) ? err.code : "internal_error",
+                    message: err && err.message ? err.message : String(err),
+                });
+            }
+        }
+
+        noStore(e);
+        return e.json(200, { renewed: renewed, errors: errors });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+// --- payments -------------------------------------------------------------
+
+/** GET/POST /api/magsin/admin/users/{id}/payments */
+function handlePayments(e, admin) {
+    try {
+        var id = e.request.pathValue("id");
+        var record;
+        try {
+            record = e.app.findRecordById("users", id);
+        } catch (err) {
+            throw new MagsinError(404, "user_not_found", "کاربر یافت نشد.");
+        }
+
+        if (String(e.request.method || "").toUpperCase() === "POST") {
+            try {
+                $ops.createPayment(record, readBody(e));
+            } catch (err) {
+                if (err && err.message === "invalid_amount") {
+                    throw new MagsinError(422, "invalid_amount", "مبلغ معتبر نیست.");
+                }
+                if (err && err.message === "invalid_paid_at") {
+                    throw new MagsinError(422, "invalid_paid_at", "تاریخ پرداخت معتبر نیست.");
+                }
+                throw err;
+            }
+            $ops.audit(e, admin, "payment_added", record.getString("username"), record.id, readBody(e));
+        }
+
+        var items = $ops.listPayments(id, 50);
+        var total = 0;
+        for (var i = 0; i < items.length; i++) total += Number(items[i].amount || 0);
+
+        noStore(e);
+        return e.json(200, { items: items, total: total, currency: items.length > 0 ? items[0].currency : "IRR" });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/** DELETE /api/magsin/admin/payments/{id} */
+function handleDeletePayment(e, admin) {
+    try {
+        var id = e.request.pathValue("id");
+        var record;
+        try {
+            record = e.app.findRecordById("payments", id);
+        } catch (err) {
+            throw new MagsinError(404, "payment_not_found", "پرداخت یافت نشد.");
+        }
+        $ops.audit(e, admin, "payment_deleted", record.getString("username"), record.getString("user"), {
+            amount: record.get("amount"),
+            paid_at: record.getString("paid_at"),
+        });
+        e.app.delete(record);
+
+        noStore(e);
+        return e.json(200, { ok: true });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+// --- plan presets ---------------------------------------------------------
+
+function handlePresets(e) {
+    try {
+        noStore(e);
+        return e.json(200, { items: $ops.listPresets() });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+function handleCreatePreset(e, admin) {
+    try {
+        try {
+            var record = $ops.createPreset(readBody(e));
+            $ops.audit(e, admin, "preset_created", record.getString("name"), record.id, readBody(e));
+        } catch (err) {
+            if (err && /^invalid_/.test(String(err.message))) {
+                throw new MagsinError(422, "invalid_preset", "نام، حجم یا روزهای قالب معتبر نیست.");
+            }
+            throw err;
+        }
+        noStore(e);
+        return e.json(201, { items: $ops.listPresets() });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+function handleDeletePreset(e, admin) {
+    try {
+        var id = e.request.pathValue("id");
+        var record;
+        try {
+            record = e.app.findRecordById("plan_presets", id);
+        } catch (err) {
+            throw new MagsinError(404, "preset_not_found", "قالب پیدا نشد.");
+        }
+        $ops.audit(e, admin, "preset_deleted", record.getString("name"), id, {});
+        e.app.delete(record);
+        noStore(e);
+        return e.json(200, { items: $ops.listPresets() });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+// --- audit / support / health / reconcile ---------------------------------
+
+function handleAudit(e) {
+    try {
+        var query = e.requestInfo().query || {};
+        noStore(e);
+        return e.json(200, {
+            items: $ops.listAudit({
+                targetId: String(query.user_id || ""),
+                limit: parseInt(query.limit || "50", 10) || 50,
+            }),
+        });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+function handleSupportMessages(e) {
+    try {
+        noStore(e);
+        return e.json(200, { items: $ops.supportMessages(50) });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+function handleTelemetry(e) {
+    try {
+        noStore(e);
+        return e.json(200, $ops.telemetrySummary());
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+function handleHealth(e) {
+    try {
+        noStore(e);
+        return e.json(200, $ops.health());
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/** POST /api/magsin/admin/reconcile { limit? } */
+function handleReconcile(e, admin) {
+    try {
+        var body = readBody(e);
+        var limit = parseInt(body.limit || "500", 10) || 500;
+        var result = $ops.reconcile(limit);
+        $ops.audit(e, admin, "reconcile", "users", "", {
+            checked: result.checked,
+            missing: result.missing,
+            error: result.error,
+        });
+        noStore(e);
+        return e.json(200, result);
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+// --- dispatch -------------------------------------------------------------
+
+/** Routes reachable after the session check (the admin is their second arg). */
+var HANDLERS = {
     handleMeta: handleMeta,
     handlePing: handlePing,
     handleStats: handleStats,
     handleCreateUser: handleCreateUser,
     handleBulkCreate: handleBulkCreate,
     handleListUsers: handleListUsers,
+    handleExportUsers: handleExportUsers,
     handleUserStatus: handleUserStatus,
     handleGetUser: handleGetUser,
     handleUpdateUser: handleUpdateUser,
     handleRevokeSubscription: handleRevokeSubscription,
     handleDeleteUser: handleDeleteUser,
+    handleBulkRenew: handleBulkRenew,
+    handlePayments: handlePayments,
+    handleDeletePayment: handleDeletePayment,
+    handlePresets: handlePresets,
+    handleCreatePreset: handleCreatePreset,
+    handleDeletePreset: handleDeletePreset,
+    handleAudit: handleAudit,
+    handleSupportMessages: handleSupportMessages,
+    handleTelemetry: handleTelemetry,
+    handleHealth: handleHealth,
+    handleReconcile: handleReconcile,
+    handleSecurity: handleSecurity,
+    handleUpdateSecurity: handleUpdateSecurity,
+    handle2faSetup: handle2faSetup,
+    handle2faEnable: handle2faEnable,
+    handle2faDisable: handle2faDisable,
+    handleLogout: handleLogout,
 };
+
+/** Entry point for every superuser route: validates the panel session first. */
+function dispatch(e, name) {
+    var admin;
+    try {
+        admin = $auth.requireSession(e);
+    } catch (err) {
+        return fail(e, err);
+    }
+    var handler = HANDLERS[name];
+    if (!handler) return fail(e, new MagsinError(404, "not_found", "مسیر پیدا نشد."));
+    try {
+        return handler(e, admin);
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+module.exports = {
+    dispatch: dispatch,
+    handleCreateSession: handleCreateSession,
+};
+

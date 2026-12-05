@@ -74,6 +74,10 @@ class SubscriptionRepository @Inject constructor(
     private val _alerts = MutableSharedFlow<UsageAlert>(extraBufferCapacity = 4)
     val alerts: SharedFlow<UsageAlert> = _alerts.asSharedFlow()
 
+    /** Days left (0..3) for the daily "expiring soon" reminder. */
+    private val _expiryAlerts = MutableSharedFlow<Int>(extraBufferCapacity = 2)
+    val expiryAlerts: SharedFlow<Int> = _expiryAlerts.asSharedFlow()
+
     /**
      * Fetches /me and /configs. A dead subscription still yields a successful
      * refresh: the status is cached so the UI can explain why connecting is
@@ -96,6 +100,7 @@ class SubscriptionRepository @Inject constructor(
 
         cacheSubscription(me)
         recordUsage(me)
+        maybeNotifyExpiry(me)
         _lastError.value = null
 
         if (!me.canConnect) {
@@ -228,6 +233,20 @@ class SubscriptionRepository @Inject constructor(
         }
     }
 
+    /**
+     * One reminder per day in the last three days, plus one when the account
+     * has already expired. The mark includes the expiry timestamp, so renewing
+     * the plan starts a fresh countdown.
+     */
+    private fun maybeNotifyExpiry(me: MeResponse) {
+        val days = me.daysLeft ?: return
+        if (days < 0 || days > EXPIRY_REMINDER_DAYS) return
+        val mark = "${me.expireTimestamp ?: 0L}:$days"
+        if (appSettings.expiryAlertMark() == mark) return
+        appSettings.setExpiryAlertMark(mark)
+        _expiryAlerts.tryEmit(days)
+    }
+
     // --- servers -----------------------------------------------------------
 
     private suspend fun cacheServers(configs: List<ConfigDto>) {
@@ -271,5 +290,8 @@ class SubscriptionRepository @Inject constructor(
         const val HISTORY_DAYS = 14L
 
         val ALERT_LEVELS = listOf(80, 95)
+
+        /** Daily reminder window before the plan ends. */
+        const val EXPIRY_REMINDER_DAYS = 3
     }
 }

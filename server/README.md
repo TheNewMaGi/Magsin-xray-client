@@ -155,6 +155,26 @@ The bulk form takes a count (1–50), a username length and one plan, then shows
 the credentials with copy-all and a CSV download. The user list is loaded on
 demand (it does live panel lookups), so opening the panel only fetches stats.
 
+### Operator features
+
+| Feature | Where | Notes |
+| --- | --- | --- |
+| Two-step login (TOTP) | تنظیمات → ورود دو مرحله‌ای | standard `otpauth://` secret, works with any authenticator app; recovery is disabling the flag in the dashboard, so keep the superuser password safe |
+| Short sessions | automatic | the PocketBase token is exchanged once for a 12-hour panel session (60-minute idle timeout), sent as `X-Magsin-Session`; logout revokes it |
+| Login lockout | automatic | five failed attempts in ten minutes lock the account for fifteen |
+| Audit log | تنظیمات → لاگ فعالیت | every create/renew/update/revoke/delete with the actor, target and time |
+| Payments | edit dialog → پرداخت‌ها | amount, method and note per renewal, so revenue shows on the dashboard |
+| Plan presets | create form → قالب | saved GB/days templates (`plan_presets`), applied with one tap |
+| Bulk actions | کاربران → checkboxes | renew +days or set a custom date for many users at once |
+| Server-side search | کاربران → search/filter | username search plus `expiring / expired / locked / no sub / active` filters |
+| CSV export | کاربران → CSV | exports exactly the current filter, UTF-8 with BOM for Excel |
+| Connection dashboard | آمار → خطاها و پشتیبانی | recent tunnel/handshake failures and reports sent from the app |
+| Health + reconcile | تنظیمات | panel reachability, cache age, session/payment counts, manual reconcile |
+| Expiry pause | تنظیمات → قفل خودکار | optional nightly job setting `is_active=false` for expired users; a renewal turns them back on |
+
+Nightly maintenance runs from `pb_hooks/cron.pb.js`: reconcile at 02:30,
+expiry pause at 03:00 (when enabled) and session cleanup at 04:15.
+
 ### Editing a user
 
 Every row has **Edit** (ویرایش), which loads the local record plus the user's
@@ -323,6 +343,46 @@ the statistics endpoint against the user list, then deletes everything again.
 > group-based, inbound-based and minimal payloads in order and reports which
 > one the panel rejected, so a version mismatch shows up as a clear message
 > instead of a silent failure.
+
+## Backups and monitoring
+
+Both scripts run on the host, next to `docker-compose.yml`.
+
+**Backups** use PocketBase's own consistent snapshot API and rotate locally:
+
+```bash
+cd server
+chmod +x scripts/backup.sh scripts/watchdog.sh
+PB_ADMIN_EMAIL=admin@example.com PB_ADMIN_PASS='…' ./scripts/backup.sh
+```
+
+Archives land in `server/backups/` (git-ignored) and the newest `KEEP=7` are
+kept, in the container too. Restore by copying one back:
+
+```bash
+docker compose stop pocketbase
+docker cp backups/magsin_20260101_030000.zip magsin-pocketbase:/pb/pb_data/backups/
+docker compose start pocketbase
+# then dashboard → Settings → Backups → Restore, or `POST /api/backups/<name>/restore`
+```
+
+**Uptime check**:
+
+```bash
+MAGSIN_HEALTH_URL=https://vpn-api.example.com/api/magsin/status \
+MAGSIN_ALERT_WEBHOOK='https://hooks.slack.com/services/…' \
+  ./scripts/watchdog.sh
+```
+
+It exits quietly on HTTP 200; otherwise it restarts the container once, posts
+to the webhook (if configured) and logs to `server/watchdog.log`.
+
+Cron on the server:
+
+```cron
+30 3 * * *  cd /srv/magsin/server && PB_ADMIN_EMAIL=… PB_ADMIN_PASS=… ./scripts/backup.sh
+*/5 * * * * cd /srv/magsin/server && MAGSIN_HEALTH_URL=https://…/api/magsin/status ./scripts/watchdog.sh
+```
 
 ## Troubleshooting `504 panel_unreachable`
 

@@ -2688,3 +2688,246 @@ body.modal-open {
     justify-content: flex-end;
   }
 }
+
+/* ============================================================
+   Operations: bulk renew, presets, payments, diagnostics
+   ============================================================ */
+
+.mini-select {
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 8px 10px;
+  font: inherit;
+  font-size: 12px;
+  min-height: 36px;
+}
+
+.bulk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: rgba(124, 58, 237, 0.09);
+}
+
+.bulk-bar strong {
+  font-size: 13px;
+}
+
+.inline-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.inline-field input {
+  width: 82px;
+  min-height: 34px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  padding: 6px 9px;
+  font: inherit;
+}
+
+.inline-field.wide {
+  display: flex;
+  margin-top: 10px;
+}
+
+.inline-field.wide input {
+  flex: 1 1 auto;
+  width: auto;
+}
+
+.check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.row-check {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+  margin-inline-end: 2px;
+}
+
+.users-table .cell-user {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.state-warn {
+  font-size: 10px;
+  color: var(--warn, #fbbf24);
+  border: 1px solid rgba(251, 191, 36, 0.35);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+
+.table-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.preset-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: 13px;
+}
+
+.preset-row span {
+  flex: 1 1 auto;
+}
+
+.preset-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preset-form input {
+  flex: 1 1 110px;
+  min-width: 0;
+  min-height: 36px;
+  background: var(--card-2);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  color: var(--text);
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.event-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.event-row {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.event-row .event-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.event-row .event-head strong {
+  font-size: 12.5px;
+}
+
+.event-body {
+  flex: 1 1 100%;
+  margin: 0;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.sub-head {
+  font-size: 13px;
+  margin: 18px 0 6px;
+}
+
+.section-block {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.health-grid {
+  margin-bottom: 8px;
+}
+
+.tiny-code {
+  font-size: 10.5px;
+}
+
+[data-theme="light"] .bulk-bar {
+  background: rgba(124, 58, 237, 0.06);
+}
+
+@media (max-width: 640px) {
+  .bulk-bar {
+    position: sticky;
+    top: 64px;
+    z-index: 3;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    padding: 10px 12px;
+  }
+
+  .bulk-bar strong {
+    grid-column: 1 / -1;
+  }
+
+  .bulk-bar #bulk-renew {
+    grid-column: 1 / span 2;
+  }
+
+  .bulk-bar #bulk-clear {
+    grid-column: 3;
+  }
+
+  .bulk-bar .inline-field input {
+    width: 100%;
+  }
+
+  .bulk-bar .inline-field {
+    justify-content: space-between;
+  }
+
+  .bulk-bar .btn {
+    width: 100%;
+  }
+
+  .table-tools {
+    flex-wrap: wrap;
+  }
+
+  .table-tools .search {
+    flex: 1 1 100%;
+  }
+
+  .mini-select {
+    flex: 1 1 auto;
+  }
+}

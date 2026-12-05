@@ -29,6 +29,11 @@
           <input id="login-password" type="password" autocomplete="current-password" required dir="ltr" placeholder="••••••••" />
         </label>
 
+        <label class="field hidden" id="login-totp-wrap">
+          <span><span data-i18n="login.totp">کد تأیید دو مرحله‌ای</span> <em data-i18n="login.totpHint">۶ رقمی از برنامه Authenticator</em></span>
+          <input id="login-totp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" dir="ltr" placeholder="123456" />
+        </label>
+
         <p id="login-error" class="error hidden"></p>
 
         <button class="btn primary block" type="submit" id="login-submit" data-i18n="login.submit">ورود به پنل</button>
@@ -142,6 +147,16 @@
                 <strong class="kpi-value accent" id="s-new">۰</strong>
                 <span class="kpi-foot" id="s-new-foot">—</span>
               </article>
+              <article class="kpi">
+                <span class="kpi-label" data-i18n="stats.revenue">درآمد ۳۰ روز</span>
+                <strong class="kpi-value good" id="s-revenue">۰</strong>
+                <span class="kpi-foot" id="s-revenue-foot">—</span>
+              </article>
+              <article class="kpi">
+                <span class="kpi-label" data-i18n="stats.failures">خطای اتصال ۲۴ ساعت</span>
+                <strong class="kpi-value warn" id="s-failures">۰</strong>
+                <span class="kpi-foot" id="s-failures-foot">—</span>
+              </article>
             </div>
 
             <section class="card">
@@ -204,6 +219,22 @@
               </div>
               <div id="chart" class="chart"></div>
               <p class="muted tiny chart-foot" id="stats-footnote">—</p>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2 data-i18n="stats.diagnostics">خطاهای اتصال کاربران</h2>
+                  <p class="muted tiny" data-i18n="stats.diagnosticsSub">آخرین گزارش‌های ۲۴ ساعت گذشته از اپ</p>
+                </div>
+                <button class="btn ghost sm" id="btn-diag-refresh" type="button" data-i18n="action.refresh">به‌روزرسانی</button>
+              </div>
+              <div id="failures-list" class="event-list"></div>
+              <p id="failures-empty" class="muted small hidden" data-i18n="stats.noFailures">خطای اتصالی گزارش نشده است.</p>
+
+              <h3 class="sub-head" data-i18n="stats.supportInbox">پیام‌های پشتیبانی</h3>
+              <div id="support-list" class="event-list"></div>
+              <p id="support-empty" class="muted small hidden" data-i18n="stats.noSupport">پیامی از اپ نرسیده است.</p>
             </section>
           </div>
 
@@ -410,15 +441,39 @@
                   <label class="search">
                     <input id="users-search" type="search" data-i18n-ph="users.search" placeholder="جستجوی نام کاربری…" />
                   </label>
+                  <select id="users-status" class="mini-select" aria-label="filter">
+                    <option value="" data-i18n="users.filterAll">همه</option>
+                    <option value="expiring" data-i18n="users.filterExpiring">در شرف انقضا</option>
+                    <option value="expired" data-i18n="users.filterExpired">منقضی</option>
+                    <option value="locked" data-i18n="users.filterLocked">قفل‌شده</option>
+                    <option value="nosub" data-i18n="users.filterNoSub">بدون ساب</option>
+                  </select>
+                  <button class="btn ghost sm" id="btn-export" type="button" data-i18n="users.exportCsv">CSV</button>
                   <button class="btn ghost sm" id="btn-refresh" type="button" data-i18n="action.refresh">به‌روزرسانی</button>
                 </div>
+              </div>
+
+              <div id="bulk-bar" class="bulk-bar hidden">
+                <strong id="bulk-selected">—</strong>
+                <label class="inline-field"><span data-i18n="renew.days">روز</span>
+                  <input id="bulk-days" type="number" min="1" max="3650" value="30" inputmode="numeric" />
+                </label>
+                <label class="inline-field"><span data-i18n="renew.gb">حجم</span>
+                  <input id="bulk-gb" type="number" min="0" placeholder="—" inputmode="numeric" />
+                </label>
+                <select id="bulk-mode" class="mini-select">
+                  <option value="extend" data-i18n="renew.fromExpiry">از تاریخ انقضا</option>
+                  <option value="now" data-i18n="renew.fromNow">از امروز</option>
+                </select>
+                <button class="btn primary sm" id="bulk-renew" type="button" data-i18n="renew.submit">تمدید انتخاب‌شده‌ها</button>
+                <button class="btn ghost sm" id="bulk-clear" type="button" data-i18n="renew.clear">لغو انتخاب</button>
               </div>
 
               <div class="table-scroll">
                 <table class="users-table">
                   <thead>
                     <tr>
-                      <th data-i18n="field.user">کاربر</th>
+                      <th><label class="check-inline"><input type="checkbox" id="users-check-all" /><span data-i18n="field.user">کاربر</span></label></th>
                       <th data-i18n="field.plan">پلن</th>
                       <th data-i18n="field.usage">مصرف</th>
                       <th data-i18n="field.expiry">انقضا</th>
@@ -430,6 +485,12 @@
                 </table>
               </div>
               <p id="users-empty" class="muted small hidden" data-i18n="users.empty">کاربری ثبت نشده است.</p>
+
+              <div class="table-pager">
+                <button class="btn ghost sm" id="page-prev" type="button" data-i18n="users.prev">قبلی</button>
+                <span class="muted tiny" id="page-label">—</span>
+                <button class="btn ghost sm" id="page-next" type="button" data-i18n="users.next">بعدی</button>
+              </div>
             </section>
           </div>
 
@@ -504,14 +565,102 @@
                   </div>
                 </div>
                 <dl class="kv-list">
-                  <div><dt data-i18n="settings.sessionType">نوع نشست</dt><dd data-i18n="settings.sessionValue">سوپر‌یوزر PocketBase</dd></div>
-                  <div><dt data-i18n="settings.tokenStore">محل نگهداری توکن</dt><dd><code>sessionStorage</code></dd></div>
-                  <div><dt data-i18n="settings.lifetime">طول عمر</dt><dd data-i18n="settings.lifetimeValue">تا بستن تب</dd></div>
+                  <div><dt data-i18n="settings.sessionType">حساب</dt><dd id="set-session-email">—</dd></div>
+                  <div><dt data-i18n="settings.tokenStore">محل نگهداری</dt><dd><code>sessionStorage</code></dd></div>
+                  <div><dt data-i18n="settings.lifetime">طول عمر نشست</dt><dd id="set-session-lifetime">—</dd></div>
+                  <div><dt data-i18n="settings.totpState">ورود دو مرحله‌ای</dt><dd id="set-totp-state">—</dd></div>
                 </dl>
                 <div class="row-actions">
                   <button class="btn danger sm" id="set-logout" type="button" data-i18n="action.signOutPanel">خروج از پنل</button>
                 </div>
-                <p class="hint" data-i18n="settings.sessionHint">توکن فقط در همین تب می‌ماند و با بستن آن پاک می‌شود. برای دسترسی از راه دور از تونل SSH استفاده کنید.</p>
+                <p class="hint" data-i18n="settings.sessionHint">نشست پس از ۱۲ ساعت یا ۶۰ دقیقه بی‌فعالیتی منقضی می‌شود و با خروج فوراً باطل می‌گردد. برای دسترسی از راه دور از تونل SSH استفاده کنید.</p>
+              </section>
+
+              <!-- 2FA -->
+              <section class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 data-i18n="security.title">ورود دو مرحله‌ای</h2>
+                    <p class="muted tiny" data-i18n="security.sub">کد ۶ رقمی از Google Authenticator / Authy</p>
+                  </div>
+                  <span id="set-2fa-pill" class="pill neutral"><i class="dot"></i><span class="pill-text">—</span></span>
+                </div>
+
+                <div id="totp-start">
+                  <p class="hint" data-i18n="security.hint">با فعال‌سازی، هر ورود به پنل علاوه بر رمز به کد برنامه Authenticator نیاز دارد.</p>
+                  <button class="btn primary sm" id="btn-2fa-setup" type="button" data-i18n="security.setup">ساخت کلید</button>
+                </div>
+
+                <div id="totp-enroll" class="hidden">
+                  <dl class="kv-list">
+                    <div><dt data-i18n="security.secret">کلید (Base32)</dt><dd><code id="totp-secret" class="wrap">—</code></dd></div>
+                    <div><dt data-i18n="security.uri">لینک otpauth</dt><dd><code id="totp-uri" class="wrap tiny-code">—</code></dd></div>
+                  </dl>
+                  <div class="row-actions">
+                    <button class="btn ghost mini" id="btn-2fa-copy" type="button" data-i18n="security.copy">کپی کلید</button>
+                    <button class="btn ghost mini" id="btn-2fa-copy-uri" type="button" data-i18n="security.copyUri">کپی لینک</button>
+                  </div>
+                  <div class="inline-field wide">
+                    <input id="totp-code" type="text" inputmode="numeric" maxlength="6" dir="ltr" placeholder="123456" />
+                    <button class="btn primary sm" id="btn-2fa-enable" type="button" data-i18n="security.enable">تأیید و فعال‌سازی</button>
+                  </div>
+                </div>
+
+                <div id="totp-off" class="hidden">
+                  <div class="inline-field wide">
+                    <input id="totp-disable-code" type="text" inputmode="numeric" maxlength="6" dir="ltr" placeholder="123456" />
+                    <button class="btn danger sm" id="btn-2fa-disable" type="button" data-i18n="security.disable">غیرفعال‌سازی</button>
+                  </div>
+                </div>
+
+                <label class="toggle-row" for="set-auto-pause">
+                  <span class="toggle-copy">
+                    <strong data-i18n="security.autoPause">غیرفعال‌سازی خودکار منقضی‌ها</strong>
+                    <span class="muted tiny" data-i18n="security.autoPauseHint">شبانه حساب‌هایی که تاریخشان گذشته را متوقف می‌کند؛ با تمدید دوباره فعال می‌شوند.</span>
+                  </span>
+                  <input type="checkbox" id="set-auto-pause" class="switch" />
+                </label>
+              </section>
+
+              <!-- plan presets -->
+              <section class="card">
+                <div class="card-head">
+                  <div>
+                    <h2 data-i18n="presets.title">قالب‌های پلن</h2>
+                    <p class="muted tiny" data-i18n="presets.sub">با یک کلیک حجم و مدت فرم را پر می‌کنند</p>
+                  </div>
+                </div>
+                <div id="preset-list" class="preset-list"></div>
+                <div class="preset-form">
+                  <input id="preset-name" type="text" maxlength="60" placeholder="نام قالب" />
+                  <input id="preset-gb" type="number" min="0" placeholder="GB" inputmode="numeric" />
+                  <input id="preset-days" type="number" min="0" placeholder="روز" inputmode="numeric" />
+                  <button class="btn ghost sm" id="btn-preset-add" type="button" data-i18n="presets.add">افزودن</button>
+                </div>
+              </section>
+
+              <!-- operations -->
+              <section class="card span-2">
+                <div class="card-head">
+                  <div>
+                    <h2 data-i18n="ops.title">سلامت و نگهداری</h2>
+                    <p class="muted tiny" data-i18n="ops.sub">وضعیت لحظه‌ای، تطبیق با پنل و گزارش فعالیت</p>
+                  </div>
+                  <div class="row-actions">
+                    <button class="btn ghost sm" id="btn-reconcile" type="button" data-i18n="ops.reconcile">بررسی تطابق</button>
+                    <button class="btn ghost sm" id="btn-export-all" type="button" data-i18n="users.exportCsv">CSV</button>
+                  </div>
+                </div>
+                <div class="kpi-grid detail-grid health-grid">
+                  <article class="kpi tight"><span class="kpi-label" data-i18n="ops.healthPanel">پنل</span><strong class="kpi-value" id="h-panel">—</strong><span class="kpi-foot" id="h-panel-foot">—</span></article>
+                  <article class="kpi tight"><span class="kpi-label" data-i18n="ops.healthMissing">بدون ساب</span><strong class="kpi-value" id="h-missing">—</strong><span class="kpi-foot">—</span></article>
+                  <article class="kpi tight"><span class="kpi-label" data-i18n="ops.healthExpiring">انقضا ۳ روز</span><strong class="kpi-value warn" id="h-expiring">—</strong><span class="kpi-foot">—</span></article>
+                  <article class="kpi tight"><span class="kpi-label" data-i18n="ops.healthFailures">خطا ۲۴ ساعت</span><strong class="kpi-value warn" id="h-failures">—</strong><span class="kpi-foot">—</span></article>
+                </div>
+                <p class="muted tiny" id="reconcile-result">—</p>
+
+                <h3 class="sub-head" data-i18n="ops.audit">آخرین فعالیت‌ها</h3>
+                <div id="audit-list" class="event-list"></div>
               </section>
             </div>
           </div>
@@ -545,6 +694,10 @@
         </div>
 
         <div class="edit-grid">
+          <label class="field span-2">
+            <span data-i18n="presets.pick">قالب آماده (اختیاری)</span>
+            <select id="e-preset"><option value="">—</option></select>
+          </label>
           <label class="field">
             <span><span data-i18n="form.quota">حجم</span> <em data-i18n="form.quotaHint">گیگابایت · ۰ = نامحدود</em></span>
             <input id="e-gb" type="number" min="0" step="1" inputmode="numeric" />
@@ -590,6 +743,23 @@
           </span>
           <input type="checkbox" id="e-lock" class="switch" />
         </label>
+
+        <div class="section-block">
+          <h3 class="sub-head"><span data-i18n="pay.title">پرداخت‌ها</span> <span class="muted tiny" id="pay-total"></span></h3>
+          <div id="payment-list" class="event-list"></div>
+          <div class="preset-form">
+            <input id="pay-amount" type="number" min="0" placeholder="مبلغ" inputmode="numeric" />
+            <input id="pay-date" type="date" dir="ltr" />
+            <input id="pay-note" type="text" maxlength="200" placeholder="یادداشت" />
+            <button class="btn ghost sm" id="pay-add" type="button" data-i18n="pay.add">ثبت پرداخت</button>
+          </div>
+        </div>
+
+        <div class="section-block">
+          <h3 class="sub-head" data-i18n="edit.history">تاریخچه و سلامت</h3>
+          <div id="edit-events" class="event-list"></div>
+          <div id="edit-audit" class="event-list"></div>
+        </div>
 
         <p id="edit-error" class="error hidden"></p>
         <p class="hint" data-i18n="edit.revokeHint">با بازنشانی، لینک ساب قبلی فورا از کار می‌افتد و یک لینک تازه ساخته می‌شود. کاربر باید از لینک جدید استفاده کند.</p>

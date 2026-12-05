@@ -130,6 +130,23 @@ class NotificationHelper @Inject constructor(
         post(UPDATES_ID_QUOTA, title, text)
     }
 
+    /** Last three days of a plan, and again on the day it expires. */
+    fun notifyExpiry(daysLeft: Int) {
+        ensureUpdatesChannel()
+        val title = when {
+            daysLeft <= 0 -> if (english) "Your subscription ended" else "اشتراک شما به پایان رسید"
+            daysLeft == 1 -> if (english) "1 day left" else "۱ روز تا پایان اشتراک"
+            english -> "$daysLeft days left"
+            else -> "${Formats.persianDigits(daysLeft.toString())} روز تا پایان اشتراک"
+        }
+        val text = if (english) {
+            "Renew with support to keep your connection."
+        } else {
+            "برای تمدید با پشتیبانی در تماس باشید."
+        }
+        post(UPDATES_ID_EXPIRY, title, text)
+    }
+
     /** True when the app may post notifications at all (Android 13+). */
     fun canNotify(): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
@@ -186,5 +203,6 @@ class NotificationHelper @Inject constructor(
         private const val CHANNEL_UPDATES_ID = "magsin_updates"
         private const val UPDATES_ID_NEW_SERVERS = 2001
         private const val UPDATES_ID_QUOTA = 2002
+        private const val UPDATES_ID_EXPIRY = 2003
     }
 }

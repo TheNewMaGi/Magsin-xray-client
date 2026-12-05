@@ -118,6 +118,17 @@ class AppSettings @Inject constructor(
         prefs.edit { putBoolean("$KEY_QUOTA_ALERT$level", sent) }
     }
 
+    /**
+     * "expireTimestamp:daysLeft" of the last expiry reminder. New value each
+     * day of the final three days, so the reminder repeats daily - and once
+     * more when the subscription actually expires - without Spamming.
+     */
+    fun expiryAlertMark(): String? = prefs.getString(KEY_EXPIRY_ALERT, null)
+
+    fun setExpiryAlertMark(mark: String) {
+        prefs.edit { putString(KEY_EXPIRY_ALERT, mark) }
+    }
+
     fun lastUpdateCheckMillis(): Long = prefs.getLong(KEY_UPDATE_CHECK, 0L)
 
     fun setLastUpdateCheckMillis(value: Long) {
@@ -213,5 +224,6 @@ class AppSettings @Inject constructor(
         const val KEY_FRAGMENT = "fragment_mode"
         const val KEY_QUOTA_ALERT = "quota_alert_sent_"
         const val KEY_UPDATE_CHECK = "update_check_at"
+        const val KEY_EXPIRY_ALERT = "expiry_alert_mark"
     }
 }

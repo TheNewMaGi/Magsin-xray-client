@@ -5,9 +5,11 @@ import com.magsin.vpn.data.prefs.AppSettings
 import com.magsin.vpn.data.repo.AuthRepository
 import com.magsin.vpn.data.repo.BuildFlags
 import com.magsin.vpn.data.repo.SubscriptionRepository
+import com.magsin.vpn.data.repo.Telemetry
 import com.magsin.vpn.data.repo.UpdateRepository
 import com.magsin.vpn.ui.util.Formats
 import com.magsin.vpn.vpn.NotificationHelper
+import com.magsin.vpn.vpn.VpnManager
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +37,12 @@ class MagsinApp : Application() {
     @Inject
     lateinit var updateRepository: UpdateRepository
 
+    @Inject
+    lateinit var telemetry: Telemetry
+
+    @Inject
+    lateinit var vpnManager: VpnManager
+
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
@@ -51,6 +59,8 @@ class MagsinApp : Application() {
 
         watchNewServers()
         watchQuotaAlerts()
+        watchExpiryAlerts()
+        watchTunnelFailures()
         startBackgroundSync()
     }
 
@@ -76,6 +86,39 @@ class MagsinApp : Application() {
         }
     }
 
+    /** Last three days of the plan: one reminder per day. */
+    private fun watchExpiryAlerts() {
+        appScope.launch {
+            subscriptionRepository.expiryAlerts.collect { daysLeft ->
+                if (notificationHelper.canNotify()) {
+                    notificationHelper.notifyExpiry(daysLeft)
+                }
+            }
+        }
+    }
+
+    /**
+     * Reports the stage a tunnel stopped at, so the panel's "connection
+     * failures" card has data without the user sending a screenshot. One event
+     * per code per ten minutes - a reconnect loop must not spam the server.
+     */
+    private fun watchTunnelFailures() {
+        appScope.launch {
+            vpnManager.lastError.collect { failure ->
+                val code = failure?.code ?: return@collect
+                val now = System.currentTimeMillis()
+                if (code == lastFailureCode && now - lastFailureAt < FAILURE_REPORT_GAP_MS) {
+                    return@collect
+                }
+                lastFailureCode = code
+                lastFailureAt = now
+                telemetry.handshakeFailed(
+                    listOfNotNull(code, failure.detail).joinToString(": "),
+                )
+            }
+        }
+    }
+
     /**
      * Keeps the cached subscription fresh without the user pressing refresh,
      * and checks for a newer build.
@@ -96,7 +139,15 @@ class MagsinApp : Application() {
         }
     }
 
+    @Volatile
+    private var lastFailureCode: String? = null
+
+    @Volatile
+    private var lastFailureAt = 0L
+
     private companion object {
+        const val FAILURE_REPORT_GAP_MS = 10 * 60 * 1000L
+
         /** Refresh the subscription at most every 6 hours. */
         const val SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000L
 

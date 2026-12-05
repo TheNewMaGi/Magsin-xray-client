@@ -92,6 +92,8 @@ data class EventRequest(
     @SerializedName("app_version") val appVersion: String = "",
     @SerializedName("device") val device: String = "",
     @SerializedName("detail") val detail: String = "",
+    /** Only support reports carry a free-text message for the panel. */
+    @SerializedName("message") val message: String? = null,
 )
 
 // --- Errors -----------------------------------------------------------------

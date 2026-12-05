@@ -274,6 +274,16 @@ class MagsinStrings(val language: AppLanguage) {
         "Sends recent connection events to support (no credentials)"
     }
     val diagnosticsShare = if (fa) "ارسال گزارش" else "Share report"
+    val supportSend = if (fa) "ارسال گزارش به پشتیبانی" else "Send report to support"
+    val supportSendHint = if (fa) {
+        "همین گزارش (بدون لینک و رمز) در پنل پشتیبانی ثبت می‌شود."
+    } else {
+        "The same report (no link or password) lands in the support panel."
+    }
+    val supportSendAction = if (fa) "ارسال" else "Send"
+    val supportSending = if (fa) "در حال ارسال…" else "Sending…"
+    val supportSent = if (fa) "گزارش برای پشتیبانی ارسال شد" else "Report sent to support"
+    val supportSendFailed = if (fa) "ارسال نشد؛ اتصال اینترنت را بررسی کنید" else "Could not send; check your connection"
 
     val testConfig = if (fa) "تست کانفیگ" else "Test config"
     val testRunning = if (fa) "در حال تست…" else "Testing…"

@@ -12,6 +12,8 @@
 
   var state = {
     token: sessionStorage.getItem(TOKEN_KEY) || "",
+    pbToken: "",
+    totpRequired: false,
     pane: sessionStorage.getItem(PANE_KEY) || "stats",
     lang: localStorage.getItem(LANG_KEY) === "en" ? "en" : "fa",
     theme: localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark",
@@ -23,9 +25,17 @@
     usersLoaded: false,
     total: 0,
     filter: "",
-    bulkRows: [],
+    page: 1,
+    perPage: 25,
+    statusFilter: "",
+    selected: {},
+    presets: [],
+    security: {},
+    health: null,
+    audit: [],
     lastBulk: null,
     lastResult: null,
+    searchTimer: null,
   };
 
   var $ = function (id) {
@@ -485,6 +495,184 @@
     },
   };
 
+  // Newer panel strings live here so both languages stay side by side.
+  var EXTRA_I18N = {
+    fa: {
+      "login.totp": "کد تأیید دو مرحله‌ای",
+      "login.totpHint": "۶ رقمی از برنامه Authenticator",
+      "stats.revenue": "درآمد ۳۰ روز",
+      "stats.failures": "خطای اتصال ۲۴ ساعت",
+      "stats.payments": "{n} پرداخت",
+      "stats.noPayments": "پرداختی ثبت نشده",
+      "stats.last24h": "۲۴ ساعت گذشته",
+      "stats.diagnostics": "خطاهای اتصال کاربران",
+      "stats.diagnosticsSub": "آخرین گزارش‌های ۲۴ ساعت گذشته از اپ",
+      "stats.noFailures": "خطای اتصالی گزارش نشده است.",
+      "stats.supportInbox": "پیام‌های پشتیبانی",
+      "stats.noSupport": "پیامی از اپ نرسیده است.",
+      "users.filterAll": "همه",
+      "users.filterExpiring": "در شرف انقضا",
+      "users.filterExpired": "منقضی",
+      "users.filterLocked": "قفل‌شده",
+      "users.filterNoSub": "بدون ساب",
+      "users.exportCsv": "CSV",
+      "users.exported": "فایل CSV دانلود شد",
+      "users.prev": "قبلی",
+      "users.next": "بعدی",
+      "users.page": "صفحه {page} از {pages}",
+      "users.panelState": "وضعیت پنل",
+      "users.panelStateHint": "آخرین نتیجهٔ بررسی تطابق با پاسارگارد",
+      "renew.days": "روز",
+      "renew.gb": "حجم",
+      "renew.fromExpiry": "از تاریخ انقضا",
+      "renew.fromNow": "از امروز",
+      "renew.submit": "تمدید انتخاب‌شده‌ها",
+      "renew.clear": "لغو انتخاب",
+      "renew.selected": "{n} کاربر انتخاب شده",
+      "renew.done": "{ok} کاربر تمدید شد، {bad} خطا",
+      "security.title": "ورود دو مرحله‌ای",
+      "security.sub": "کد ۶ رقمی از Google Authenticator / Authy",
+      "security.hint": "با فعال‌سازی، هر ورود به پنل علاوه بر رمز به کد برنامه Authenticator نیاز دارد.",
+      "security.setup": "ساخت کلید",
+      "security.secret": "کلید (Base32)",
+      "security.uri": "لینک otpauth",
+      "security.copy": "کپی کلید",
+      "security.copyUri": "کپی لینک",
+      "security.enable": "تأیید و فعال‌سازی",
+      "security.disable": "غیرفعال‌سازی",
+      "security.on": "فعال",
+      "security.off": "غیرفعال",
+      "security.scanHint": "کلید را در برنامه Authenticator ثبت کنید و کد را وارد کنید",
+      "security.enabled": "ورود دو مرحله‌ای فعال شد",
+      "security.disabled": "ورود دو مرحله‌ای غیرفعال شد",
+      "security.autoPause": "غیرفعال‌سازی خودکار منقضی‌ها",
+      "security.autoPauseHint": "شبانه حساب‌هایی که تاریخشان گذشته را متوقف می‌کند؛ با تمدید دوباره فعال می‌شوند.",
+      "security.autoPauseSaved": "تنظیم ذخیره شد",
+      "presets.title": "قالب‌های پلن",
+      "presets.sub": "با یک کلیک حجم و مدت فرم را پر می‌کنند",
+      "presets.add": "افزودن",
+      "presets.added": "قالب اضافه شد",
+      "presets.deleted": "قالب حذف شد",
+      "presets.empty": "قالبی تعریف نشده است.",
+      "presets.pick": "قالب آماده (اختیاری)",
+      "ops.title": "سلامت و نگهداری",
+      "ops.sub": "وضعیت لحظه‌ای، تطبیق با پنل و گزارش فعالیت",
+      "ops.reconcile": "بررسی تطابق",
+      "ops.reconcileDone": "بررسی تطابق انجام شد",
+      "ops.reconciled": "{checked} حساب بررسی شد · {ok} سالم · {missing} بدون ساب · {issues} نیازمند بررسی",
+      "ops.up": "متصل",
+      "ops.down": "قطع",
+      "ops.healthPanel": "پنل",
+      "ops.healthMissing": "بدون ساب",
+      "ops.healthExpiring": "انقضا ۳ روز",
+      "ops.healthFailures": "خطا ۲۴ ساعت",
+      "ops.audit": "آخرین فعالیت‌ها",
+      "pay.title": "پرداخت‌ها",
+      "pay.add": "ثبت پرداخت",
+      "pay.delete": "حذف",
+      "pay.empty": "پرداختی ثبت نشده است.",
+      "pay.total": "مجموع: {amount} {currency}",
+      "pay.saved": "پرداخت ثبت شد",
+      "pay.deleted": "پرداخت حذف شد",
+      "pay.invalid": "مبلغ معتبر نیست",
+      "edit.history": "تاریخچه و سلامت",
+      "edit.noHistory": "موردی ثبت نشده است.",
+      "edit.liveError": "وضعیت زنده",
+      "settings.totpState": "ورود دو مرحله‌ای",
+      "settings.lifetimeValue2": "{h} ساعت · بی‌فعالیتی {m} دقیقه",
+    },
+    en: {
+      "login.totp": "Two-factor code",
+      "login.totpHint": "6 digits from your authenticator app",
+      "stats.revenue": "Revenue, 30d",
+      "stats.failures": "Connect errors, 24h",
+      "stats.payments": "{n} payments",
+      "stats.noPayments": "No payments recorded",
+      "stats.last24h": "last 24 hours",
+      "stats.diagnostics": "User connection errors",
+      "stats.diagnosticsSub": "Latest app reports from the last 24 hours",
+      "stats.noFailures": "No connection errors reported.",
+      "stats.supportInbox": "Support messages",
+      "stats.noSupport": "No messages from the app yet.",
+      "users.filterAll": "All",
+      "users.filterExpiring": "Expiring soon",
+      "users.filterExpired": "Expired",
+      "users.filterLocked": "Locked",
+      "users.filterNoSub": "No subscription",
+      "users.exportCsv": "CSV",
+      "users.exported": "CSV downloaded",
+      "users.prev": "Previous",
+      "users.next": "Next",
+      "users.page": "Page {page} of {pages}",
+      "users.panelState": "Panel state",
+      "users.panelStateHint": "Result of the last reconciliation with PasarGuard",
+      "renew.days": "Days",
+      "renew.gb": "Quota",
+      "renew.fromExpiry": "From current expiry",
+      "renew.fromNow": "From today",
+      "renew.submit": "Renew selected",
+      "renew.clear": "Clear",
+      "renew.selected": "{n} selected",
+      "renew.done": "{ok} renewed, {bad} failed",
+      "security.title": "Two-factor login",
+      "security.sub": "6-digit code from Google Authenticator / Authy",
+      "security.hint": "When enabled, signing in also needs a code from your authenticator app.",
+      "security.setup": "Create key",
+      "security.secret": "Secret (Base32)",
+      "security.uri": "otpauth link",
+      "security.copy": "Copy secret",
+      "security.copyUri": "Copy link",
+      "security.enable": "Confirm and enable",
+      "security.disable": "Disable",
+      "security.on": "On",
+      "security.off": "Off",
+      "security.scanHint": "Add the key to your authenticator and enter the code",
+      "security.enabled": "Two-factor login enabled",
+      "security.disabled": "Two-factor login disabled",
+      "security.autoPause": "Auto-pause expired accounts",
+      "security.autoPauseHint": "Nightly, accounts past their expiry are paused; a renewal reactivates them.",
+      "security.autoPauseSaved": "Setting saved",
+      "presets.title": "Plan presets",
+      "presets.sub": "Fill the quota and duration in one click",
+      "presets.add": "Add",
+      "presets.added": "Preset added",
+      "presets.deleted": "Preset deleted",
+      "presets.empty": "No presets yet.",
+      "presets.pick": "Preset (optional)",
+      "ops.title": "Health & maintenance",
+      "ops.sub": "Live status, reconciliation and the activity log",
+      "ops.reconcile": "Reconcile",
+      "ops.reconcileDone": "Reconciliation finished",
+      "ops.reconciled": "{checked} checked · {ok} ok · {missing} without subscription · {issues} to review",
+      "ops.up": "Up",
+      "ops.down": "Down",
+      "ops.healthPanel": "Panel",
+      "ops.healthMissing": "No subscription",
+      "ops.healthExpiring": "Expiring in 3d",
+      "ops.healthFailures": "Errors 24h",
+      "ops.audit": "Recent activity",
+      "pay.title": "Payments",
+      "pay.add": "Add payment",
+      "pay.delete": "Delete",
+      "pay.empty": "No payments recorded.",
+      "pay.total": "Total: {amount} {currency}",
+      "pay.saved": "Payment recorded",
+      "pay.deleted": "Payment deleted",
+      "pay.invalid": "Invalid amount",
+      "edit.history": "History & health",
+      "edit.noHistory": "Nothing recorded yet.",
+      "edit.liveError": "Live status",
+      "settings.totpState": "Two-factor login",
+      "settings.lifetimeValue2": "{h}h · idle {m}m",
+    },
+  };
+
+  Object.keys(EXTRA_I18N).forEach(function (lang) {
+    Object.keys(EXTRA_I18N[lang]).forEach(function (key) {
+      I18N[lang][key] = EXTRA_I18N[lang][key];
+    });
+  });
+
   function t(key) {
     var table = I18N[state.lang] || I18N.fa;
     var text = table[key];
@@ -710,7 +898,7 @@
   function api(path, options) {
     options = options || {};
     var headers = { Accept: "application/json" };
-    if (state.token) headers.Authorization = "Bearer " + state.token;
+    if (state.token) headers["X-Magsin-Session"] = state.token;
     if (options.body !== undefined) headers["Content-Type"] = "application/json";
 
     return fetch(API + path, {
@@ -719,7 +907,7 @@
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: "no-store",
     }).then(function (res) {
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         signOut(true);
         var unauthorized = new Error(t("msg.sessionExpired"));
         unauthorized.status = res.status;
@@ -747,11 +935,17 @@
 
   // --- auth ---------------------------------------------------------------
 
+  /**
+   * Two steps: PocketBase checks the password, then /admin/session exchanges
+   * that token for a panel session (asking for the TOTP code when enabled).
+   * The PB token is never stored anywhere.
+   */
   function signIn(event) {
     event.preventDefault();
     var button = $("login-submit");
     var identity = $("login-identity").value.trim();
     var password = $("login-password").value;
+    var code = $("login-totp").value.trim();
     showError("login-error", "");
     setLoading(button, true);
 
@@ -763,12 +957,8 @@
       .then(function (res) {
         return res.json().then(function (data) {
           if (!res.ok || !data.token) throw new Error(data.message || t("msg.loginFailed"));
-          state.token = data.token;
-          sessionStorage.setItem(TOKEN_KEY, data.token);
-          $("login-password").value = "";
-          $("login-view").classList.add("hidden");
-          $("panel-view").classList.remove("hidden");
-          boot();
+          state.pbToken = data.token;
+          return exchangeSession(code);
         });
       })
       .catch(function (err) {
@@ -779,11 +969,54 @@
       });
   }
 
+  function exchangeSession(code) {
+    return fetch(API + "/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + state.pbToken },
+      body: JSON.stringify({ totp: code || "" }),
+    }).then(function (res) {
+      return res.json().then(function (data) {
+        if (res.ok && data && data.token) {
+          state.token = data.token;
+          sessionStorage.setItem(TOKEN_KEY, data.token);
+          state.pbToken = "";
+          state.totpRequired = false;
+          $("login-totp-wrap").classList.add("hidden");
+          $("login-totp").value = "";
+          $("login-password").value = "";
+          $("login-view").classList.add("hidden");
+          $("panel-view").classList.remove("hidden");
+          if (data.security) state.security = data.security;
+          boot();
+          return;
+        }
+        if (data && data.error === "totp_required") {
+          state.totpRequired = true;
+          $("login-totp-wrap").classList.remove("hidden");
+          $("login-totp").focus();
+          return;
+        }
+        throw new Error((data && data.message) || t("msg.loginFailed"));
+      });
+    });
+  }
+
   function signOut(expired) {
+    var hadSession = !!state.token;
+    if (hadSession) {
+      fetch(API + "/logout", {
+        method: "POST",
+        headers: { "X-Magsin-Session": state.token },
+        keepalive: true,
+      }).catch(function () {});
+    }
     state.token = "";
+    state.pbToken = "";
+    state.totpRequired = false;
     sessionStorage.removeItem(TOKEN_KEY);
     $("panel-view").classList.add("hidden");
     $("login-view").classList.remove("hidden");
+    $("login-totp-wrap").classList.add("hidden");
     if (expired) showError("login-error", t("msg.loginExpired"));
   }
 
@@ -834,6 +1067,11 @@
     if (meta.panel_error) messages.push(tf("msg.panelPrefix", { error: meta.panel_error }));
     banner.textContent = messages.join(" ");
     banner.classList.toggle("hidden", messages.length === 0);
+
+    state.presets = meta.presets || [];
+    if (meta.security) state.security = meta.security;
+    fillPresetSelects();
+    renderSecurity();
   }
 
   // --- settings -----------------------------------------------------------
@@ -847,6 +1085,14 @@
     var groups = meta.groups || [];
     var configured = meta.configured || {};
     var panel = (state.stats && state.stats.panel) || {};
+
+    var security = state.security || {};
+    $("set-session-email").textContent = security.email || (meta.admin && meta.admin.email) || "—";
+    $("set-session-lifetime").textContent = tf("settings.lifetimeValue2", {
+      h: fa(security.session_hours || 12),
+      m: fa(security.idle_minutes || 60),
+    });
+    $("set-totp-state").textContent = security.totp_enabled ? t("security.on") : t("security.off");
 
     var pill = $("set-panel-pill");
     var pillText = pill.querySelector(".pill-text");
@@ -1090,6 +1336,18 @@
       note.push(tf("settings.checkedAt", { time: fa(timeFormat(new Date(state.statsAt))) }));
     }
     $("stats-footnote").textContent = note.join(" · ") || "—";
+
+    var revenue = stats.revenue || {};
+    $("s-revenue").textContent = fa(numberFormat(revenue.total_30d || 0));
+    $("s-revenue-foot").textContent =
+      (revenue.count_30d || 0) > 0 ? tf("stats.payments", { n: fa(numberFormat(revenue.count_30d)) }) : t("stats.noPayments");
+
+    var telemetry = stats.telemetry || {};
+    var failures = (telemetry.recent_failures || []).length;
+    $("s-failures").textContent = fa(numberFormat(failures));
+    $("s-failures-foot").textContent = t("stats.last24h");
+
+    renderDiagnostics(telemetry, stats.support || []);
   }
 
   function loadStats() {
@@ -1161,10 +1419,7 @@
 
   function renderUsers() {
     var body = $("users-body");
-    var filter = state.filter.trim().toLowerCase();
-    var rows = state.users.filter(function (user) {
-      return !filter || String(user.username || "").toLowerCase().indexOf(filter) !== -1;
-    });
+    var rows = state.users;
 
     body.innerHTML = "";
     rows.forEach(function (user) {
@@ -1172,6 +1427,13 @@
 
       var userWrap = document.createElement("div");
       userWrap.className = "cell-user";
+      var check = document.createElement("input");
+      check.type = "checkbox";
+      check.className = "row-check";
+      check.dataset.id = user.id;
+      check.checked = !!state.selected[user.id];
+      userWrap.appendChild(check);
+
       var name = document.createElement("strong");
       name.textContent = user.username;
       userWrap.appendChild(name);
@@ -1180,6 +1442,13 @@
         meta.className = "muted tiny";
         meta.textContent = t("bulk.tag");
         userWrap.appendChild(meta);
+      }
+      if (user.panel_state && user.panel_state !== "ok") {
+        var warn = document.createElement("span");
+        warn.className = "state-warn";
+        warn.title = t("users.panelStateHint");
+        warn.textContent = t("users.panelState") + ": " + user.panel_state;
+        userWrap.appendChild(warn);
       }
       tr.appendChild(cell(t("field.user"), userWrap));
 
@@ -1251,17 +1520,33 @@
     });
 
     $("users-empty").classList.toggle("hidden", rows.length > 0);
-    $("users-empty").textContent = filter ? t("users.filterEmpty") : t("users.empty");
+    $("users-empty").textContent =
+      state.filter || state.statusFilter ? t("users.filterEmpty") : t("users.empty");
     $("users-count").textContent =
       (state.total > state.users.length
         ? tf("users.countOf", { n: fa(state.users.length), total: fa(state.total) })
         : tf("users.count", { n: fa(state.users.length) })) +
       " " +
       t("users.liveNote");
+
+    var pages = Math.max(1, Math.ceil(state.total / state.perPage));
+    $("page-label").textContent = tf("users.page", { page: fa(state.page), pages: fa(pages) });
+    $("page-prev").disabled = state.page <= 1;
+    $("page-next").disabled = state.page >= pages;
+
+    updateBulkBar();
+  }
+
+  function usersQuery() {
+    var params = "?page=" + state.page + "&perPage=" + state.perPage + "&live=1";
+    if (state.filter) params += "&q=" + encodeURIComponent(state.filter);
+    if (state.statusFilter) params += "&status=" + encodeURIComponent(state.statusFilter);
+    if (state.statusFilter === "expiring") params += "&days=3";
+    return params;
   }
 
   function loadUsers() {
-    return api("/users?perPage=100&live=1")
+    return api("/users" + usersQuery())
       .then(function (data) {
         state.users = data.items || [];
         state.total = data.totalItems || state.users.length;
@@ -1271,6 +1556,88 @@
       .catch(function (err) {
         state.usersLoaded = false;
         if (err.status !== 401) toast(err.message, true);
+      });
+  }
+
+  function selectedIds() {
+    var ids = [];
+    for (var id in state.selected) {
+      if (Object.prototype.hasOwnProperty.call(state.selected, id) && state.selected[id]) ids.push(id);
+    }
+    return ids;
+  }
+
+  function updateBulkBar() {
+    var ids = selectedIds();
+    var bar = $("bulk-bar");
+    if (!bar) return;
+    bar.classList.toggle("hidden", ids.length === 0);
+    $("bulk-selected").textContent = tf("renew.selected", { n: fa(numberFormat(ids.length)) });
+
+    var all = $("users-check-all");
+    if (all) {
+      var visible = state.users.length;
+      var checked = state.users.filter(function (u) { return !!state.selected[u.id]; }).length;
+      all.checked = visible > 0 && checked === visible;
+      all.indeterminate = checked > 0 && checked < visible;
+    }
+  }
+
+  function selectAll(checked) {
+    state.users.forEach(function (user) {
+      if (checked) state.selected[user.id] = true;
+      else delete state.selected[user.id];
+    });
+    renderUsers();
+  }
+
+  function bulkRenew() {
+    var ids = selectedIds();
+    if (ids.length === 0) return;
+    var days = Number($("bulk-days").value || 0);
+    var gbRaw = $("bulk-gb").value;
+    var body = { ids: ids, days: days, mode: $("bulk-mode").value || "extend" };
+    if (gbRaw !== "") body.data_limit_gb = Number(gbRaw);
+
+    var button = $("bulk-renew");
+    setLoading(button, true, t("renew.submit"));
+    api("/renew", { method: "POST", body: body })
+      .then(function (data) {
+        var ok = (data.renewed || []).length;
+        var bad = (data.errors || []).length;
+        toast(tf("renew.done", { ok: fa(ok), bad: fa(bad) }), bad > 0);
+        state.selected = {};
+        return Promise.all([loadUsers(), loadStats()]);
+      })
+      .catch(function (err) {
+        toast(err.message, true);
+      })
+      .then(function () {
+        setLoading(button, false, t("renew.submit"));
+      });
+  }
+
+  function exportUsers() {
+    var url = API + "/export.csv" + usersQuery().replace(/&live=1/, "");
+    fetch(url, { headers: { "X-Magsin-Session": state.token } })
+      .then(function (res) {
+        if (!res.ok) throw new Error(t("msg.serverError"));
+        return res.blob();
+      })
+      .then(function (blob) {
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = "magsin-users.csv";
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () {
+          URL.revokeObjectURL(a.href);
+          a.remove();
+        }, 1000);
+        toast(t("users.exported"));
+      })
+      .catch(function (err) {
+        toast(err.message, true);
       });
   }
 
@@ -1548,9 +1915,18 @@
         $("e-password").value = "";
         $("e-lock").checked = !!user.is_locked;
         setRevokeArmed(false);
+        $("e-preset").value = "";
+        $("pay-amount").value = "";
+        $("pay-date").value = new Date().toISOString().slice(0, 10);
+        $("pay-note").value = "";
+        $("payment-list").innerHTML = "";
+        $("edit-audit").innerHTML = "";
+        $("edit-events").innerHTML = "";
+        $("pay-total").textContent = "";
         $("edit-modal").classList.remove("hidden");
         syncBodyLock();
         $("e-gb").focus();
+        loadUserSideData(user);
       })
       .catch(function (err) {
         toast(err.message, true);
@@ -1562,6 +1938,151 @@
     clearTimeout(revokeTimer);
     $("edit-modal").classList.add("hidden");
     syncBodyLock();
+  }
+
+  function eventRow(title, body, meta) {
+    var row = document.createElement("div");
+    row.className = "event-row";
+    var head = document.createElement("div");
+    head.className = "event-head";
+    var strong = document.createElement("strong");
+    strong.textContent = title;
+    head.appendChild(strong);
+    if (meta) {
+      var when = document.createElement("span");
+      when.className = "muted tiny";
+      when.textContent = meta;
+      head.appendChild(when);
+    }
+    row.appendChild(head);
+    if (body) {
+      var text = document.createElement("p");
+      text.className = "event-body muted tiny";
+      text.textContent = body;
+      row.appendChild(text);
+    }
+    return row;
+  }
+
+  function loadUserSideData(user) {
+    var id = encodeURIComponent(user.id);
+    api("/users/" + id + "/payments")
+      .then(function (data) {
+        if (!state.edit || state.edit.id !== user.id) return;
+        renderPayments(data);
+      })
+      .catch(function () {});
+
+    api("/audit?user_id=" + id + "&limit=10")
+      .then(function (data) {
+        if (!state.edit || state.edit.id !== user.id) return;
+        var list = $("edit-audit");
+        list.innerHTML = "";
+        (data.items || []).forEach(function (item) {
+          list.appendChild(
+            eventRow(
+              item.action,
+              item.detail,
+              (item.admin_email || "") + " · " + formatDate(item.created)
+            )
+          );
+        });
+        if (!(data.items || []).length) list.appendChild(eventRow(t("edit.noHistory"), "", ""));
+      })
+      .catch(function () {});
+
+    api("/user-status?username=" + encodeURIComponent(user.username))
+      .then(function (data) {
+        if (!state.edit || state.edit.id !== user.id) return;
+        var list = $("edit-events");
+        list.innerHTML = "";
+        (data.events || []).forEach(function (ev) {
+          list.appendChild(
+            eventRow(
+              ev.type + (ev.count > 1 ? " ×" + fa(ev.count) : ""),
+              (ev.detail || "") + (ev.device ? " · " + ev.device : ""),
+              formatDate(ev.last_at)
+            )
+          );
+        });
+        var live = data.live || {};
+        if (live.error) {
+          list.appendChild(eventRow(t("edit.liveError") + ": " + live.error, "", ""));
+        }
+        if (!list.children.length) list.appendChild(eventRow(t("edit.noHistory"), "", ""));
+      })
+      .catch(function () {});
+  }
+
+  function renderPayments(data) {
+    var list = $("payment-list");
+    if (!list) return;
+    list.innerHTML = "";
+    (data.items || []).forEach(function (item) {
+      var row = eventRow(
+        numberFormat(item.amount) + " " + (item.currency || "IRR"),
+        [item.method, item.note].filter(Boolean).join(" · "),
+        formatDate(item.paid_at)
+      );
+      var del = document.createElement("button");
+      del.type = "button";
+      del.className = "btn ghost mini";
+      del.textContent = t("pay.delete");
+      del.dataset.payment = item.id;
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+    if (!(data.items || []).length) list.appendChild(eventRow(t("pay.empty"), "", ""));
+    $("pay-total").textContent = tf("pay.total", {
+      amount: fa(numberFormat(data.total || 0)),
+      currency: data.currency || "IRR",
+    });
+  }
+
+  function addPayment() {
+    var edit = state.edit;
+    if (!edit) return;
+    var amount = Number($("pay-amount").value || 0);
+    if (!isFinite(amount) || amount < 0) {
+      toast(t("pay.invalid"), true);
+      return;
+    }
+    var body = {
+      amount: amount,
+      paid_at: $("pay-date").value || undefined,
+      note: $("pay-note").value.trim(),
+      method: "manual",
+    };
+    var button = $("pay-add");
+    setLoading(button, true);
+    api("/users/" + encodeURIComponent(edit.id) + "/payments", { method: "POST", body: body })
+      .then(function (data) {
+        $("pay-amount").value = "";
+        $("pay-note").value = "";
+        renderPayments(data);
+        toast(t("pay.saved"));
+        loadStats();
+      })
+      .catch(function (err) {
+        toast(err.message, true);
+      })
+      .then(function () {
+        setLoading(button, false, t("pay.add"));
+      });
+  }
+
+  function deletePayment(id) {
+    var edit = state.edit;
+    if (!edit) return;
+    api("/payments/" + encodeURIComponent(id), { method: "DELETE" })
+      .then(function () {
+        toast(t("pay.deleted"));
+        return api("/users/" + encodeURIComponent(edit.id) + "/payments");
+      })
+      .then(renderPayments)
+      .catch(function (err) {
+        toast(err.message, true);
+      });
   }
 
   /** Sends only the fields the admin actually changed. */
@@ -1756,7 +2277,10 @@
 
     // The user list is expensive (live panel lookups), so it loads on demand.
     if (name === "users") ensureUsers();
-    if (name === "settings") renderSettings();
+    if (name === "settings") {
+      renderSettings();
+      loadOps();
+    }
   }
 
   function ensureUsers() {
@@ -1796,6 +2320,333 @@
       })
       .then(function () {
         setLoading(button, false, t("action.ping"));
+      });
+  }
+
+  // --- security / 2FA -----------------------------------------------------
+
+  function renderSecurity() {
+    var security = state.security || {};
+    var pill = $("set-2fa-pill");
+    if (!pill) return;
+    var text = pill.querySelector(".pill-text");
+    pill.className = "pill " + (security.totp_enabled ? "good" : "neutral");
+    text.textContent = security.totp_enabled ? t("security.on") : t("security.off");
+
+    $("totp-start").classList.toggle("hidden", !!security.totp_enabled || !!state.enrollSecret);
+    $("totp-off").classList.toggle("hidden", !security.totp_enabled);
+    $("totp-enroll").classList.toggle("hidden", !!security.totp_enabled || !state.enrollSecret);
+    $("set-auto-pause").checked = !!security.auto_lock_expired;
+    var stateText = $("set-totp-state");
+    if (stateText) stateText.textContent = security.totp_enabled ? t("security.on") : t("security.off");
+
+    if (state.enrollSecret) {
+      $("totp-secret").textContent = state.enrollSecret;
+      $("totp-uri").textContent = state.enrollUri || "";
+    }
+  }
+
+  function setup2fa() {
+    var button = $("btn-2fa-setup");
+    setLoading(button, true, t("security.setup"));
+    api("/2fa/setup", { method: "POST", body: {} })
+      .then(function (data) {
+        state.enrollSecret = data.secret;
+        state.enrollUri = data.uri;
+        renderSecurity();
+        $("totp-code").focus();
+        toast(t("security.scanHint"));
+      })
+      .catch(function (err) {
+        toast(err.message, true);
+      })
+      .then(function () {
+        setLoading(button, false, t("security.setup"));
+      });
+  }
+
+  function enable2fa() {
+    var code = $("totp-code").value.trim();
+    var button = $("btn-2fa-enable");
+    setLoading(button, true, t("security.enable"));
+    api("/2fa/enable", { method: "POST", body: { code: code } })
+      .then(function (security) {
+        state.security = security;
+        state.enrollSecret = "";
+        state.enrollUri = "";
+        $("totp-code").value = "";
+        renderSecurity();
+        toast(t("security.enabled"));
+      })
+      .catch(function (err) {
+        toast(err.message, true);
+      })
+      .then(function () {
+        setLoading(button, false, t("security.enable"));
+      });
+  }
+
+  function disable2fa() {
+    var code = $("totp-disable-code").value.trim();
+    var button = $("btn-2fa-disable");
+    setLoading(button, true, t("security.disable"));
+    api("/2fa/disable", { method: "POST", body: { code: code } })
+      .then(function (security) {
+        state.security = security;
+        $("totp-disable-code").value = "";
+        renderSecurity();
+        toast(t("security.disabled"));
+      })
+      .catch(function (err) {
+        toast(err.message, true);
+      })
+      .then(function () {
+        setLoading(button, false, t("security.disable"));
+      });
+  }
+
+  function setAutoPause(checked) {
+    api("/security", { method: "PATCH", body: { auto_lock_expired: checked } })
+      .then(function (security) {
+        state.security = security;
+        renderSecurity();
+        toast(t("security.autoPauseSaved"));
+      })
+      .catch(function (err) {
+        $("set-auto-pause").checked = !checked;
+        toast(err.message, true);
+      });
+  }
+
+  // --- plan presets -------------------------------------------------------
+
+  function fillPresetSelects() {
+    var presets = state.presets || [];
+
+    var edit = $("e-preset");
+    if (edit) {
+      var keepEdit = edit.value;
+      edit.innerHTML = '<option value="">—</option>';
+      presets.forEach(function (preset) {
+        var option = document.createElement("option");
+        option.value = preset.id;
+        option.textContent = preset.name + " · " + preset.gb + "GB / " + preset.days + "d";
+        edit.appendChild(option);
+      });
+      edit.value = keepEdit || "";
+    }
+
+    installCreatePicker("f-preset", "f-gb", "f-days-preset", "f-expire-date", "f-expire-date-wrap");
+    installCreatePicker("b-preset", "b-gb", "b-days-preset", "b-expire-date", "b-expire-date-wrap");
+    renderPresetList();
+  }
+
+  /** One select above the quota field of a create form. */
+  function installCreatePicker(selectId, gbId, daysId, dateId, dateWrapId) {
+    var select = $(selectId);
+    if (!select) {
+      var gbInput = $(gbId);
+      if (!gbInput) return;
+      var host = document.createElement("label");
+      host.className = "field span-2";
+      var caption = document.createElement("span");
+      caption.textContent = t("presets.pick");
+      host.appendChild(caption);
+      select = document.createElement("select");
+      select.id = selectId;
+      host.appendChild(select);
+      gbInput.closest("label").parentNode.insertBefore(host, gbInput.closest("label"));
+      select.addEventListener("change", function () {
+        applyPreset(select.value, gbId, daysId, dateId, dateWrapId);
+      });
+      select.addEventListener("change", function () {});
+    }
+
+    var current = select.value;
+    select.innerHTML = '<option value="">—</option>';
+    (state.presets || []).forEach(function (preset) {
+      var option = document.createElement("option");
+      option.value = preset.id;
+      option.textContent = preset.name + " · " + preset.gb + "GB / " + preset.days + "d";
+      select.appendChild(option);
+    });
+    select.value = current || "";
+  }
+
+  function applyPreset(presetId, gbId, daysId, dateId, dateWrapId) {
+    var preset = null;
+    (state.presets || []).forEach(function (item) {
+      if (String(item.id) === String(presetId)) preset = item;
+    });
+    if (!preset) return;
+
+    $(gbId).value = preset.gb;
+    var days = $(daysId);
+    if (days) {
+      var matched = false;
+      for (var i = 0; i < days.options.length; i++) {
+        if (days.options[i].value === String(preset.days)) {
+          days.value = String(preset.days);
+          matched = true;
+        }
+      }
+      if (!matched) {
+        days.value = "custom";
+        var date = new Date(Date.now() + preset.days * 86400000);
+        $(dateId).value = date.toISOString().slice(0, 10);
+      }
+      toggleDateWrap(daysId, dateWrapId);
+    }
+  }
+
+  function renderPresetList() {
+    var list = $("preset-list");
+    if (!list) return;
+    list.innerHTML = "";
+    (state.presets || []).forEach(function (preset) {
+      var row = document.createElement("div");
+      row.className = "preset-row";
+      var label = document.createElement("span");
+      label.textContent = preset.name;
+      row.appendChild(label);
+      var spec = document.createElement("code");
+      spec.textContent = preset.gb + "GB / " + preset.days + "d";
+      row.appendChild(spec);
+      var del = document.createElement("button");
+      del.type = "button";
+      del.className = "btn ghost mini";
+      del.dataset.preset = preset.id;
+      del.textContent = "✕";
+      row.appendChild(del);
+      list.appendChild(row);
+    });
+    if (!(state.presets || []).length) {
+      var empty = document.createElement("p");
+      empty.className = "muted tiny";
+      empty.textContent = t("presets.empty");
+      list.appendChild(empty);
+    }
+  }
+
+  function addPreset() {
+    var body = {
+      name: $("preset-name").value.trim(),
+      gb: Number($("preset-gb").value || 0),
+      days: Number($("preset-days").value || 0),
+    };
+    api("/presets", { method: "POST", body: body })
+      .then(function (data) {
+        state.presets = data.items || [];
+        $("preset-name").value = "";
+        $("preset-gb").value = "";
+        $("preset-days").value = "";
+        fillPresetSelects();
+        toast(t("presets.added"));
+      })
+      .catch(function (err) {
+        toast(err.message, true);
+      });
+  }
+
+  function deletePreset(id) {
+    api("/presets/" + encodeURIComponent(id), { method: "DELETE" })
+      .then(function (data) {
+        state.presets = data.items || [];
+        fillPresetSelects();
+        toast(t("presets.deleted"));
+      })
+      .catch(function (err) {
+        toast(err.message, true);
+      });
+  }
+
+  // --- diagnostics / health ------------------------------------------------
+
+  function renderDiagnostics(telemetry, support) {
+    var list = $("failures-list");
+    if (!list) return;
+    var failures = (telemetry && telemetry.recent_failures) || [];
+    list.innerHTML = "";
+    failures.slice(0, 8).forEach(function (item) {
+      list.appendChild(
+        eventRow(
+          item.username || "—",
+          item.type + (item.detail ? " · " + item.detail : ""),
+          formatDate(item.at) + (item.count > 1 ? " · ×" + fa(item.count) : "")
+        )
+      );
+    });
+    $("failures-empty").classList.toggle("hidden", failures.length > 0);
+
+    var inbox = $("support-list");
+    inbox.innerHTML = "";
+    (support || []).slice(0, 8).forEach(function (msg) {
+      inbox.appendChild(
+        eventRow(msg.username || "—", msg.text || "", formatDate(msg.at) + (msg.device ? " · " + msg.device : ""))
+      );
+    });
+    $("support-empty").classList.toggle("hidden", (support || []).length > 0);
+  }
+
+  function loadHealth() {
+    return api("/health")
+      .then(function (data) {
+        state.health = data;
+        $("h-panel").textContent = data.panel && data.panel.ok ? t("ops.up") : t("ops.down");
+        $("h-panel-foot").textContent = data.panel && data.panel.latency_ms ? fa(data.panel.latency_ms) + "ms" : (data.panel && data.panel.error) || "—";
+        $("h-missing").textContent = fa(numberFormat(data.missing_subscription || 0));
+        $("h-expiring").textContent = fa(numberFormat(data.expiring_3d || 0));
+        $("h-failures").textContent = fa(numberFormat(data.failures_24h || 0));
+      })
+      .catch(function () {});
+  }
+
+  function loadAudit() {
+    return api("/audit?limit=20")
+      .then(function (data) {
+        state.audit = data.items || [];
+        var list = $("audit-list");
+        list.innerHTML = "";
+        state.audit.forEach(function (item) {
+          list.appendChild(
+            eventRow(
+              item.action + (item.target ? " · " + item.target : ""),
+              item.detail,
+              (item.admin_email || "") + " · " + formatDate(item.created)
+            )
+          );
+        });
+        if (!state.audit.length) list.appendChild(eventRow(t("edit.noHistory"), "", ""));
+      })
+      .catch(function () {});
+  }
+
+  function loadOps() {
+    loadHealth();
+    loadAudit();
+  }
+
+  function reconcile() {
+    var button = $("btn-reconcile");
+    setLoading(button, true, t("ops.reconcile"));
+    api("/reconcile", { method: "POST", body: { limit: 500 } })
+      .then(function (data) {
+        $("reconcile-result").textContent = tf("ops.reconciled", {
+          checked: fa(data.checked),
+          ok: fa(data.ok),
+          missing: fa(data.missing),
+          issues: fa((data.issues || []).length),
+        });
+        toast(t("ops.reconcileDone"));
+        loadHealth();
+        loadAudit();
+        if (state.usersLoaded) loadUsers();
+      })
+      .catch(function (err) {
+        toast(err.message, true);
+      })
+      .then(function () {
+        setLoading(button, false, t("ops.reconcile"));
       });
   }
 
@@ -1986,6 +2837,86 @@
       if (!$("edit-modal").classList.contains("hidden")) closeEdit();
       else if (!$("modal").classList.contains("hidden")) closeModal();
       else if ($("sidebar").classList.contains("open")) setDrawer(false);
+    });
+
+    // --- users list toolbar ------------------------------------------------
+    $("users-search").addEventListener("input", function (event) {
+      var value = event.target.value;
+      clearTimeout(state.searchTimer);
+      state.searchTimer = setTimeout(function () {
+        state.filter = value.trim();
+        state.page = 1;
+        loadUsers();
+      }, 350);
+    });
+
+    $("users-status").addEventListener("change", function (event) {
+      state.statusFilter = event.target.value;
+      state.page = 1;
+      loadUsers();
+    });
+
+    $("page-prev").addEventListener("click", function () {
+      if (state.page <= 1) return;
+      state.page--;
+      loadUsers();
+    });
+    $("page-next").addEventListener("click", function () {
+      state.page++;
+      loadUsers();
+    });
+
+    $("users-check-all").addEventListener("change", function (event) {
+      selectAll(event.target.checked);
+    });
+
+    $("users-body").addEventListener("change", function (event) {
+      var check = event.target.closest(".row-check");
+      if (!check) return;
+      if (check.checked) state.selected[check.dataset.id] = true;
+      else delete state.selected[check.dataset.id];
+      updateBulkBar();
+    });
+
+    $("bulk-renew").addEventListener("click", bulkRenew);
+    $("bulk-clear").addEventListener("click", function () {
+      state.selected = {};
+      renderUsers();
+    });
+    $("btn-export").addEventListener("click", exportUsers);
+    $("btn-export-all").addEventListener("click", exportUsers);
+    $("btn-diag-refresh").addEventListener("click", loadStats);
+
+    // --- security ----------------------------------------------------------
+    $("btn-2fa-setup").addEventListener("click", setup2fa);
+    $("btn-2fa-enable").addEventListener("click", enable2fa);
+    $("btn-2fa-disable").addEventListener("click", disable2fa);
+    $("set-auto-pause").addEventListener("change", function (event) {
+      setAutoPause(event.target.checked);
+    });
+    $("btn-2fa-copy").addEventListener("click", function () {
+      copyWithToast($("totp-secret").textContent, t("security.secret"));
+    });
+    $("btn-2fa-copy-uri").addEventListener("click", function () {
+      copyWithToast($("totp-uri").textContent, t("security.uri"));
+    });
+
+    // --- presets -----------------------------------------------------------
+    $("btn-preset-add").addEventListener("click", addPreset);
+    $("preset-list").addEventListener("click", function (event) {
+      var button = event.target.closest("[data-preset]");
+      if (button) deletePreset(button.dataset.preset);
+    });
+    $("e-preset").addEventListener("change", function (event) {
+      applyPreset(event.target.value, "e-gb", "e-expire-preset", "e-expire-date", "e-expire-date-wrap");
+    });
+
+    // --- operations --------------------------------------------------------
+    $("btn-reconcile").addEventListener("click", reconcile);
+    $("pay-add").addEventListener("click", addPayment);
+    $("payment-list").addEventListener("click", function (event) {
+      var button = event.target.closest("[data-payment]");
+      if (button) deletePayment(button.dataset.payment);
     });
 
     if (state.token) boot();

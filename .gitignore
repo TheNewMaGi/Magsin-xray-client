@@ -34,3 +34,5 @@ android/captures/
 Thumbs.db
 *.log
 android/app/libs/libv2ray.aar
+server/backups/
+server/watchdog.log

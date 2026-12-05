@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Password
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Send
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SupportAgent
 import androidx.compose.material.icons.filled.SystemUpdateAlt
@@ -44,7 +45,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,12 +98,26 @@ fun AccountScreen(
     val splitPackages by viewModel.splitPackages.collectAsStateWithLifecycle()
     val killSwitch by viewModel.killSwitch.collectAsStateWithLifecycle()
     val autoReconnect by viewModel.autoReconnect.collectAsStateWithLifecycle()
+    val reportState by viewModel.reportState.collectAsStateWithLifecycle()
+
     val blockIpv6 by viewModel.blockIpv6.collectAsStateWithLifecycle()
     val fragmentMode by viewModel.fragmentMode.collectAsStateWithLifecycle()
     val update by viewModel.update.collectAsStateWithLifecycle()
     val themeMode by viewModel.themeMode.collectAsStateWithLifecycle()
     val language by viewModel.language.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    LaunchedEffect(reportState.done) {
+        if (reportState.done) {
+            Toast.makeText(
+                context,
+                if (reportState.sent) s.supportSent else s.supportSendFailed,
+                Toast.LENGTH_SHORT,
+            ).show()
+            viewModel.resetReportState()
+        }
+    }
+
     var showLogoutDialog by remember { mutableStateOf(false) }
     var showSplitDialog by remember { mutableStateOf(false) }
     var showPasswordDialog by remember { mutableStateOf(false) }
@@ -397,6 +414,21 @@ fun AccountScreen(
                 trailing = {
                     Text(
                         text = s.diagnosticsShare,
+                        color = MagsinAccentLight,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                },
+            )
+            GroupDivider()
+            SettingRow(
+                icon = Icons.Filled.Send,
+                title = s.supportSend,
+                subtitle = s.supportSendHint,
+                tint = MagsinAccentSecondary,
+                onClick = viewModel::sendReportToSupport,
+                trailing = {
+                    Text(
+                        text = if (reportState.sending) s.supportSending else s.supportSendAction,
                         color = MagsinAccentLight,
                         style = MaterialTheme.typography.labelMedium,
                     )
