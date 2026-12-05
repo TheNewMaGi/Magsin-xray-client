@@ -427,6 +427,129 @@ function deleteUser(username) {
     return res.status >= 200 && res.status < 300;
 }
 
+// --- Updates --------------------------------------------------------------
+
+// Fields a panel build may return that must be sent back on an update. Some
+// builds replace the whole record, so dropping `proxies`/`inbounds` would
+// silently strip the user's configs.
+var UPDATE_KEYS = [
+    "status",
+    "expire",
+    "data_limit",
+    "data_limit_reset_strategy",
+    "note",
+    "group_ids",
+    "proxies",
+    "inbounds",
+];
+
+/** Current panel user fields plus the admin's changes, ready to send back. */
+function updatePayload(current, changes) {
+    var payload = { username: current.username };
+    for (var i = 0; i < UPDATE_KEYS.length; i++) {
+        var key = UPDATE_KEYS[i];
+        if (current[key] !== undefined && current[key] !== null) payload[key] = current[key];
+    }
+    if (changes.dataLimit !== undefined) payload.data_limit = changes.dataLimit;
+    if (changes.expire !== undefined) payload.expire = changes.expire;
+    if (changes.groupIds !== undefined) payload.group_ids = changes.groupIds;
+    if (changes.note !== undefined) payload.note = changes.note;
+    if (changes.status !== undefined) payload.status = changes.status;
+    return payload;
+}
+
+/**
+ * Updates quota, expiry, group or note of an existing panel user.
+ *
+ * PasarGuard builds differ: try PATCH first, then PUT with the same payload,
+ * then a minimal PUT carrying only the plan fields (some builds reject the
+ * read-only keys they returned themselves).
+ *
+ * @returns {object} { username, subscription_url, raw }
+ */
+function updateUser(username, changes) {
+    var current = findPanelUser(username);
+    if (!current) {
+        throw panelError(404, "panel_user_missing", "کاربر در پنل پاسارگارد پیدا نشد.");
+    }
+
+    var path = "/api/user/" + encodeURIComponent(username);
+    var payload = updatePayload(current, changes);
+
+    var res = authed("PATCH", path, { json: payload });
+    if (res.status === 404 || res.status === 405 || res.status === 400 || res.status === 422) {
+        res = authed("PUT", path, { json: payload });
+    }
+    if (res.status < 200 || res.status >= 300) {
+        var minimal = {
+            username: current.username,
+            status: payload.status,
+            expire: payload.expire,
+            data_limit: payload.data_limit,
+            group_ids: payload.group_ids,
+        };
+        var retry = authed("PUT", path, { json: minimal });
+        if (retry.status >= 200 && retry.status < 300) res = retry;
+    }
+
+    assertOk(res, "به‌روزرسانی کاربر در پنل ناموفق بود.");
+
+    var updated = res.json || {};
+    var subUrl = subscriptionUrlOf(updated, "");
+    if (!subUrl) {
+        try {
+            subUrl = subscriptionUrlOf(findPanelUser(username), "");
+        } catch (err) {
+            subUrl = "";
+        }
+    }
+    return { username: updated.username || username, subscription_url: subUrl, raw: updated };
+}
+
+/**
+ * Revokes the subscription token and returns the freshly issued link. The old
+ * link stops working immediately; that is the point of a revoke.
+ *
+ * @returns {object} { username, subscription_url, raw }
+ */
+function revokeSubscription(username) {
+    var encoded = encodeURIComponent(username);
+    var paths = [
+        "/api/user/" + encoded + "/revoke_sub",
+        "/api/user/" + encoded + "/revoke",
+    ];
+
+    var last = null;
+    for (var i = 0; i < paths.length; i++) {
+        var res = authed("POST", paths[i]);
+        if (res.status >= 200 && res.status < 300) {
+            var subUrl = subscriptionUrlOf(res.json || {}, "");
+            if (!subUrl) subUrl = subscriptionUrlOf(findPanelUser(username), "");
+            if (!subUrl) {
+                throw panelError(
+                    502,
+                    "panel_no_subscription",
+                    "توکن اشتراک بازنشانی شد ولی لینک جدید از پنل دریافت نشد."
+                );
+            }
+            return { username: username, subscription_url: subUrl, raw: res.json };
+        }
+        last = res;
+        // Only a missing route means "try the other spelling".
+        if (res.status !== 404) break;
+    }
+
+    if (last && last.status === 404) {
+        throw panelError(
+            501,
+            "panel_revoke_unsupported",
+            "این نسخهٔ پنل امکان بازنشانی لینک اشتراک را نمی‌دهد."
+        );
+    }
+    assertOk(last, "بازنشانی لینک اشتراک در پنل ناموفق بود.");
+    return { username: username, subscription_url: "", raw: null };
+}
+
 /** Connectivity/credentials probe for the admin panel's "test" button. */
 function ping() {
     var res = authed("GET", "/api/system");
@@ -444,6 +567,8 @@ function ping() {
 module.exports = {
     createUser: createUser,
     deleteUser: deleteUser,
+    updateUser: updateUser,
+    revokeSubscription: revokeSubscription,
     findPanelUser: findPanelUser,
     listGroups: listGroups,
     listInboundTags: listInboundTags,

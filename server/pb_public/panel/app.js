@@ -59,6 +59,7 @@
       "action.refresh": "به‌روزرسانی",
       "action.copyLink": "کپی لینک",
       "action.delete": "حذف",
+      "action.edit": "ویرایش",
       "action.signOutPanel": "خروج از پنل",
       "stats.total": "کل کاربران",
       "stats.active": "فعال",
@@ -156,6 +157,21 @@
       "status.limited": "محدود",
       "status.noSub": "بدون لینک ساب",
       "status.unknown": "نامشخص",
+      "status.locked": "قفل‌شده",
+      "edit.title": "ویرایش کاربر",
+      "edit.keepExpiry": "بدون تغییر",
+      "edit.keepGroup": "بدون تغییر",
+      "edit.noteHint": "اختیاری · خالی = بدون تغییر",
+      "edit.passwordHint": "خالی = بدون تغییر",
+      "edit.lock": "قفل ورود",
+      "edit.lockHint": "تا وقتی قفل است، کاربر نمی‌تواند وارد اپ شود.",
+      "edit.save": "ذخیره",
+      "edit.revoke": "لینک ساب جدید",
+      "edit.revokeConfirm": "تأیید بازنشانی؟",
+      "edit.revokeHint": "با بازنشانی، لینک ساب قبلی فوراً از کار می‌افتد و یک لینک تازه ساخته می‌شود. کاربر باید از لینک جدید استفاده کند.",
+      "edit.revoked": "لینک ساب بازنشانی شد",
+      "edit.saved": "تغییرات ذخیره شد",
+      "edit.noChanges": "تغییری وجود ندارد",
       "usage.unavailable": "در دسترس نیست",
       "expiry.daysLeft": "{n} روز مانده",
       "expiry.daysAgo": "{n} روز گذشته",
@@ -267,6 +283,7 @@
       "action.refresh": "Refresh",
       "action.copyLink": "Copy link",
       "action.delete": "Delete",
+      "action.edit": "Edit",
       "action.signOutPanel": "Sign out of panel",
       "stats.total": "Total users",
       "stats.active": "Active",
@@ -364,6 +381,21 @@
       "status.limited": "Limited",
       "status.noSub": "No subscription",
       "status.unknown": "Unknown",
+      "status.locked": "Locked",
+      "edit.title": "Edit user",
+      "edit.keepExpiry": "Keep current",
+      "edit.keepGroup": "Keep current",
+      "edit.noteHint": "optional · empty = unchanged",
+      "edit.passwordHint": "empty = unchanged",
+      "edit.lock": "Lock sign-in",
+      "edit.lockHint": "While locked, the user cannot sign in to the app.",
+      "edit.save": "Save",
+      "edit.revoke": "New subscription link",
+      "edit.revokeConfirm": "Confirm revoke?",
+      "edit.revokeHint": "Revoking kills the current subscription link immediately and issues a new one. The user must switch to the new link.",
+      "edit.revoked": "Subscription link revoked",
+      "edit.saved": "Changes saved",
+      "edit.noChanges": "Nothing changed",
       "usage.unavailable": "unavailable",
       "expiry.daysLeft": "{n} days left",
       "expiry.daysAgo": "{n} days ago",
@@ -666,6 +698,11 @@
     if (state.lastResult) renderResult(state.lastResult);
     if (state.lastBulk) renderBulk(state.lastBulk);
     if (pendingDelete) paintModalText(pendingDelete);
+    if (state.edit) {
+      var keptGroup = $("e-group").value;
+      fillEditGroups(keptGroup ? [keptGroup] : []);
+      setRevokeArmed($("edit-revoke").dataset.armed === "1");
+    }
   }
 
   // --- api ----------------------------------------------------------------
@@ -1071,6 +1108,7 @@
   // --- users --------------------------------------------------------------
 
   function statusOf(user) {
+    if (user.is_locked) return { text: t("status.locked"), cls: "bad" };
     var live = user.live || {};
     if (live.error === "no_subscription") return { text: t("status.noSub"), cls: "bad" };
     if (live.error) return { text: t("status.unknown"), cls: "warn" };
@@ -1191,6 +1229,13 @@
         copyBtn.textContent = t("action.copyLink");
         actions.appendChild(copyBtn);
       }
+      var editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn mini";
+      editBtn.dataset.action = "edit";
+      editBtn.dataset.id = user.id;
+      editBtn.textContent = t("action.edit");
+      actions.appendChild(editBtn);
       var deleteBtn = document.createElement("button");
       deleteBtn.type = "button";
       deleteBtn.className = "btn mini";
@@ -1436,6 +1481,170 @@
     URL.revokeObjectURL(url);
   }
 
+  // --- edit ---------------------------------------------------------------
+
+  var GB_BYTES = 1024 * 1024 * 1024;
+  var revokeTimer = null;
+
+  function gbFromBytes(bytes) {
+    var gb = Number(bytes || 0) / GB_BYTES;
+    return Math.round(gb * 100) / 100;
+  }
+
+  /** Group list for the edit form; "keep" stays selected when unknown. */
+  function fillEditGroups(selectedIds) {
+    var select = $("e-group");
+    var groups = (state.meta && state.meta.groups) || [];
+    select.innerHTML = "";
+
+    var keep = document.createElement("option");
+    keep.value = "";
+    keep.textContent = t("edit.keepGroup");
+    select.appendChild(keep);
+
+    groups.forEach(function (group) {
+      var option = document.createElement("option");
+      option.value = group.id;
+      option.textContent = group.name || String(group.id);
+      if (selectedIds.indexOf(String(group.id)) !== -1) option.selected = true;
+      select.appendChild(option);
+    });
+  }
+
+  /** Revoking is destructive, so the button needs a second click to confirm. */
+  function setRevokeArmed(armed) {
+    var button = $("edit-revoke");
+    if (!button) return;
+    button.dataset.armed = armed ? "1" : "";
+    button.classList.toggle("danger", armed);
+    button.textContent = t(armed ? "edit.revokeConfirm" : "edit.revoke");
+  }
+
+  function openEdit(id) {
+    showError("edit-error", "");
+    state.edit = null;
+
+    api("/users/" + encodeURIComponent(id))
+      .then(function (data) {
+        var user = data.user || {};
+        var panel = data.panel || null;
+        var groupIds = panel && panel.group_ids ? panel.group_ids.map(String) : [];
+
+        state.edit = {
+          id: user.id,
+          user: user,
+          initialGb: gbFromBytes(user.data_limit_bytes),
+          initialGroup: groupIds[0] || "",
+        };
+
+        $("edit-username").textContent = user.username;
+        $("e-gb").value = gbFromBytes(user.data_limit_bytes);
+        $("e-expire-preset").value = "keep";
+        $("e-expire-date-wrap").classList.add("hidden");
+        $("e-expire-date").value = user.expire_at ? String(user.expire_at).slice(0, 10) : "";
+        fillEditGroups(groupIds);
+        $("e-note").value = "";
+        $("e-password").value = "";
+        $("e-lock").checked = !!user.is_locked;
+        setRevokeArmed(false);
+        $("edit-modal").classList.remove("hidden");
+        $("e-gb").focus();
+      })
+      .catch(function (err) {
+        toast(err.message, true);
+      });
+  }
+
+  function closeEdit() {
+    state.edit = null;
+    clearTimeout(revokeTimer);
+    $("edit-modal").classList.add("hidden");
+  }
+
+  /** Sends only the fields the admin actually changed. */
+  function saveEdit() {
+    var edit = state.edit;
+    if (!edit) return;
+
+    var button = $("edit-save");
+    var body = {};
+
+    var gb = Number($("e-gb").value);
+    if (!isFinite(gb) || gb < 0) gb = 0;
+    if (Math.abs(gb - edit.initialGb) > 1e-6) body.data_limit_gb = gb;
+
+    var preset = $("e-expire-preset").value;
+    if (preset === "never") {
+      body.expire_never = true;
+    } else if (preset === "custom") {
+      var date = $("e-expire-date").value;
+      if (!date) {
+        showError("edit-error", t("msg.dateInvalid"));
+        return;
+      }
+      body.expire_date = date;
+    } else if (preset !== "keep") {
+      body.expire_days = Number(preset);
+    }
+
+    var group = $("e-group").value;
+    if (group && group !== edit.initialGroup) body.group_ids = [group];
+
+    var note = $("e-note").value.trim();
+    if (note) body.note = note;
+    var password = $("e-password").value;
+    if (password) body.password = password;
+    body.is_locked = $("e-lock").checked;
+
+    showError("edit-error", "");
+    setLoading(button, true, t("edit.save"));
+    api("/users/" + encodeURIComponent(edit.id), { method: "PATCH", body: body })
+      .then(function () {
+        closeEdit();
+        toast(t("edit.saved"));
+        return Promise.all([loadUsers(), loadStats()]);
+      })
+      .catch(function (err) {
+        showError("edit-error", err.message);
+      })
+      .then(function () {
+        setLoading(button, false, t("edit.save"));
+      });
+  }
+
+  function revokeSubscription() {
+    var edit = state.edit;
+    if (!edit) return;
+
+    var button = $("edit-revoke");
+    if (button.dataset.armed !== "1") {
+      setRevokeArmed(true);
+      clearTimeout(revokeTimer);
+      revokeTimer = setTimeout(function () {
+        setRevokeArmed(false);
+      }, 5000);
+      return;
+    }
+
+    clearTimeout(revokeTimer);
+    setRevokeArmed(false);
+    showError("edit-error", "");
+    setLoading(button, true);
+
+    api("/users/" + encodeURIComponent(edit.id) + "/revoke-sub", { method: "POST" })
+      .then(function (data) {
+        if (data && data.subscription_url) edit.user.subscription_url = data.subscription_url;
+        toast(t("edit.revoked"));
+        return Promise.all([loadUsers(), loadStats()]);
+      })
+      .catch(function (err) {
+        showError("edit-error", err.message);
+      })
+      .then(function () {
+        setLoading(button, false, t("edit.revoke"));
+      });
+  }
+
   // --- delete -------------------------------------------------------------
 
   var pendingDelete = null;
@@ -1631,6 +1840,8 @@
       if (!button) return;
       if (button.dataset.action === "copy") {
         copyWithToast(button.dataset.url, t("msg.labelSub"));
+      } else if (button.dataset.action === "edit") {
+        openEdit(button.dataset.id);
       } else if (button.dataset.action === "delete") {
         askDelete(button.dataset.username, button.dataset.id);
       }
@@ -1723,8 +1934,23 @@
     $("modal").addEventListener("click", function (event) {
       if (event.target === $("modal")) closeModal();
     });
+    $("edit-save").addEventListener("click", saveEdit);
+    $("edit-cancel").addEventListener("click", closeEdit);
+    $("edit-close").addEventListener("click", closeEdit);
+    $("edit-revoke").addEventListener("click", revokeSubscription);
+    $("edit-modal").addEventListener("click", function (event) {
+      if (event.target === $("edit-modal")) closeEdit();
+    });
+    $("e-expire-preset").addEventListener("change", function () {
+      $("e-expire-date-wrap").classList.toggle("hidden", this.value !== "custom");
+    });
+    $("e-random-password").addEventListener("click", function () {
+      $("e-password").value = randomString(PASSWORD_ALPHABET, 14);
+    });
     document.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && !$("modal").classList.contains("hidden")) closeModal();
+      if (event.key !== "Escape") return;
+      if (!$("edit-modal").classList.contains("hidden")) closeEdit();
+      else if (!$("modal").classList.contains("hidden")) closeModal();
     });
 
     if (state.token) boot();

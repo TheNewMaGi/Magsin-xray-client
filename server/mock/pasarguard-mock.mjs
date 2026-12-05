@@ -190,6 +190,7 @@ async function handleAdmin(req, url, parts) {
         (id) => (GROUPS.find((g) => String(g.id) === String(id)) || { name: String(id) }).name
       ),
       note: body.note || "",
+      group_ids: Array.isArray(body.group_ids) ? body.group_ids : [],
       subscription_url: `${url.origin}/${SUB_PATH}/${token}`,
     };
 
@@ -204,6 +205,48 @@ async function handleAdmin(req, url, parts) {
     if (!found) return json(404, { detail: "User not found" });
     delete CREATED[found.token];
     return json(200, { ok: true });
+  }
+
+  // Admin edits (quota / expiry / group / note) and subscription revoke, so
+  // the panel's edit dialog can be exercised without a real PasarGuard.
+  const updateMatch = path.match(/^\/user\/([^/]+)$/);
+  if (updateMatch && (req.method === "PATCH" || req.method === "PUT")) {
+    const username = decodeURIComponent(updateMatch[1]);
+    const found = findCreated(username);
+    if (!found) return json(404, { detail: "User not found" });
+
+    const body = (await req.json().catch(() => null)) || {};
+    const user = CREATED[found.token];
+    if (body.data_limit !== undefined) user.data_limit = Number(body.data_limit || 0);
+    if (body.expire !== undefined) {
+      user.expire =
+        body.expire && Number(body.expire) > 0
+          ? new Date(Number(body.expire) * 1000).toISOString()
+          : null;
+    }
+    if (Array.isArray(body.group_ids)) {
+      user.group_ids = body.group_ids;
+      user.group_names = body.group_ids.map(
+        (id) => (GROUPS.find((g) => String(g.id) === String(id)) || { name: String(id) }).name
+      );
+    }
+    if (body.note !== undefined) user.note = body.note;
+    if (body.status) user.status = body.status;
+    return json(200, user);
+  }
+
+  const revokeMatch = path.match(/^\/user\/([^/]+)\/revoke_sub$/);
+  if (revokeMatch && req.method === "POST") {
+    const username = decodeURIComponent(revokeMatch[1]);
+    const found = findCreated(username);
+    if (!found) return json(404, { detail: "User not found" });
+
+    const user = CREATED[found.token];
+    delete CREATED[found.token];
+    const token = "tok_" + Math.random().toString(36).slice(2, 12);
+    user.subscription_url = `${url.origin}/${SUB_PATH}/${token}`;
+    CREATED[token] = user;
+    return json(200, user);
   }
 
   return json(404, { detail: "Not Found" });

@@ -9,6 +9,9 @@
  *   POST   /api/magsin/admin/users         create a PasarGuard user + app login
  *   POST   /api/magsin/admin/users/bulk    create up to 50 users in one call
  *   GET    /api/magsin/admin/users         list users created here
+ *   GET    /api/magsin/admin/users/{id}    one user + its live panel groups
+ *   PATCH  /api/magsin/admin/users/{id}    edit quota/expiry/group/note/password/lock
+ *   POST   /api/magsin/admin/users/{id}/revoke-sub  new subscription token
  *   DELETE /api/magsin/admin/users/{id}    delete panel user + app login
  *
  * Creating a user is one operation across two systems: the PasarGuard user
@@ -262,6 +265,7 @@ function publicUser(record) {
         username: record.getString("username"),
         plan_note: record.getString("plan_note"),
         is_active: record.getBool("is_active"),
+        is_locked: record.getBool("is_locked"),
         data_limit_bytes: limit === null || limit === undefined ? 0 : Number(limit),
         // PocketBase stores "YYYY-MM-DD HH:mm:ss.sssZ"; send proper ISO to the
         // browser so every Date parser accepts it.
@@ -774,6 +778,226 @@ function handleDeleteUser(e) {
     }
 }
 
+// --- edit / revoke --------------------------------------------------------
+
+/** Cached quota of a local record, in GB (0 = unlimited). */
+function recordGb(record) {
+    var limit = Number(record.get("data_limit_bytes") || 0);
+    return limit > 0 ? limit / GB : 0;
+}
+
+/** Cached expiry of a local record, as unix seconds (0 = never). */
+function recordExpire(record) {
+    var raw = record.getString("expire_at");
+    if (!raw) return 0;
+    var parsed = Date.parse(String(raw).replace(" ", "T"));
+    return isNaN(parsed) ? 0 : Math.floor(parsed / 1000);
+}
+
+/** Group ids of a panel user payload, whatever shape the build returns. */
+function panelGroupIds(raw) {
+    var ids = [];
+    if (!raw) return ids;
+    var list = raw.group_ids;
+    if ((!list || list.length === undefined) && raw.groups) list = raw.groups;
+    if (!list || list.length === undefined) return ids;
+    for (var i = 0; i < list.length; i++) {
+        var item = list[i];
+        if (item === null || item === undefined) continue;
+        ids.push(typeof item === "object" ? item.id : item);
+    }
+    return ids;
+}
+
+/** GET /api/magsin/admin/users/{id} */
+function handleGetUser(e) {
+    try {
+        var id = e.request.pathValue("id");
+        var record;
+        try {
+            record = e.app.findRecordById("users", id);
+        } catch (err) {
+            throw new MagsinError(404, "user_not_found", "کاربر یافت نشد.");
+        }
+
+        var panel = null;
+        try {
+            var panelUsername = record.getString("pg_username") || record.getString("username");
+            var raw = $pgAdmin.findPanelUser(panelUsername);
+            if (raw) {
+                panel = {
+                    group_ids: panelGroupIds(raw),
+                    status: raw.status || null,
+                    expire: raw.expire !== undefined ? raw.expire : null,
+                    data_limit: raw.data_limit !== undefined ? raw.data_limit : null,
+                    note: raw.note || "",
+                };
+            }
+        } catch (err) {
+            // The local record is still editable (password, lock) without it.
+            panel = null;
+        }
+
+        noStore(e);
+        return e.json(200, { user: publicUser(record), panel: panel });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/**
+ * PATCH /api/magsin/admin/users/{id}
+ *
+ * Body (all optional):
+ *   data_limit_gb   0 = unlimited
+ *   expire_days     validity counted from now
+ *   expire_date     exact date (YYYY-MM-DD)
+ *   expire_never    true = no expiry
+ *   group_ids       [id] — the PasarGuard group
+ *   note            panel note, appended to the plan summary
+ *   password        new app password (8-72 chars)
+ *   is_active       pause the account in the app
+ *   is_locked       block the login entirely
+ *
+ * Panel fields are only sent when they changed, so a password/lock-only edit
+ * still works while the panel is down.
+ */
+function handleUpdateUser(e) {
+    try {
+        var id = e.request.pathValue("id");
+        var record;
+        try {
+            record = e.app.findRecordById("users", id);
+        } catch (err) {
+            throw new MagsinError(404, "user_not_found", "کاربر یافت نشد.");
+        }
+
+        var body = readBody(e);
+        var changes = {};
+        var panelTouched = false;
+
+        if (body.data_limit_gb !== undefined && body.data_limit_gb !== null && body.data_limit_gb !== "") {
+            var gb = toFiniteNumber(body.data_limit_gb);
+            if (gb === null || gb < 0 || gb > 100000) {
+                throw new MagsinError(422, "invalid_data_limit", "حجم باید بین ۰ تا ۱۰۰۰۰۰ گیگابایت باشد.");
+            }
+            changes.dataLimit = Math.round(gb * GB);
+            changes.gb = gb;
+            panelTouched = true;
+        }
+
+        var expireTouched = false;
+        var expire = 0;
+        if (body.expire_never === true) {
+            expire = 0;
+            expireTouched = true;
+        } else if (body.expire_date) {
+            var parsed = Date.parse(String(body.expire_date).trim() + "T23:59:59Z");
+            if (isNaN(parsed)) {
+                throw new MagsinError(422, "invalid_expire_date", "تاریخ انقضا معتبر نیست.");
+            }
+            expire = Math.floor(parsed / 1000);
+            expireTouched = true;
+        } else if (body.expire_days !== undefined && body.expire_days !== null && body.expire_days !== "") {
+            var days = toFiniteNumber(body.expire_days);
+            if (days === null || days <= 0 || days > 3650) {
+                throw new MagsinError(422, "invalid_expire_date", "تعداد روز باید بین ۱ تا ۳۶۵۰ باشد.");
+            }
+            expire = Math.floor(Date.now() / 1000) + Math.round(days * 86400);
+            expireTouched = true;
+        }
+        if (expireTouched) {
+            changes.expire = expire;
+            panelTouched = true;
+        }
+
+        if (body.group_ids && body.group_ids.length !== undefined && body.group_ids.length > 0) {
+            var groups = $pgAdmin.listGroups();
+            changes.groupIds = resolveGroupIds({ group_ids: body.group_ids }, groups);
+            panelTouched = true;
+        }
+
+        var gbFinal = changes.gb !== undefined ? changes.gb : recordGb(record);
+        var expireFinal = expireTouched ? expire : recordExpire(record);
+
+        var note = String(body.note === undefined || body.note === null ? "" : body.note).trim().slice(0, 200);
+        if (note) {
+            changes.note = note + " · " + planNote(gbFinal, expireFinal);
+            panelTouched = true;
+        }
+
+        var panelResult = null;
+        if (panelTouched) {
+            var panelUsername = record.getString("pg_username") || record.getString("username");
+            panelResult = $pgAdmin.updateUser(panelUsername, changes);
+        }
+
+        if (panelTouched) {
+            record.set("plan_note", planNote(gbFinal, expireFinal));
+            if (changes.dataLimit !== undefined) record.set("data_limit_bytes", changes.dataLimit);
+            if (expireTouched) {
+                if (expire > 0) record.set("expire_at", new Date(expire * 1000).toISOString());
+                else record.set("expire_at", null);
+            }
+            if (panelResult && panelResult.subscription_url) {
+                record.set("pg_sub_url", panelResult.subscription_url);
+            }
+        }
+
+        if (body.password !== undefined && body.password !== null && String(body.password) !== "") {
+            record.setPassword(normalisePassword(body.password));
+        }
+        if (body.is_locked !== undefined) record.set("is_locked", body.is_locked === true);
+        if (body.is_active !== undefined) record.set("is_active", body.is_active === true);
+
+        try {
+            e.app.save(record);
+        } catch (saveErr) {
+            throw new MagsinError(
+                500,
+                "user_save_failed",
+                "ذخیره تغییرات ناموفق بود. " + (saveErr && saveErr.message ? saveErr.message : "")
+            );
+        }
+
+        noStore(e);
+        return e.json(200, {
+            user: publicUser(record),
+            panel: panelResult ? { subscription_url: panelResult.subscription_url } : null,
+        });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
+/** POST /api/magsin/admin/users/{id}/revoke-sub */
+function handleRevokeSubscription(e) {
+    try {
+        var id = e.request.pathValue("id");
+        var record;
+        try {
+            record = e.app.findRecordById("users", id);
+        } catch (err) {
+            throw new MagsinError(404, "user_not_found", "کاربر یافت نشد.");
+        }
+
+        var panelUsername = record.getString("pg_username") || record.getString("username");
+        var result = $pgAdmin.revokeSubscription(panelUsername);
+
+        record.set("pg_sub_url", result.subscription_url);
+        try {
+            e.app.save(record);
+        } catch (saveErr) {
+            console.error("magsin-admin: could not store the revoked link for " + panelUsername);
+        }
+
+        noStore(e);
+        return e.json(200, { subscription_url: result.subscription_url });
+    } catch (err) {
+        return fail(e, err);
+    }
+}
+
 module.exports = {
     handleMeta: handleMeta,
     handlePing: handlePing,
@@ -782,5 +1006,8 @@ module.exports = {
     handleBulkCreate: handleBulkCreate,
     handleListUsers: handleListUsers,
     handleUserStatus: handleUserStatus,
+    handleGetUser: handleGetUser,
+    handleUpdateUser: handleUpdateUser,
+    handleRevokeSubscription: handleRevokeSubscription,
     handleDeleteUser: handleDeleteUser,
 };

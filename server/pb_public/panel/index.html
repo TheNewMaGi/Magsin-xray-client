@@ -529,6 +529,77 @@
       </div>
     </div>
 
+    <!-- edit user modal -->
+    <div id="edit-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="edit-title">
+      <div class="modal-card card edit-card">
+        <div class="card-head">
+          <div>
+            <h3 id="edit-title" data-i18n="edit.title">ویرایش کاربر</h3>
+            <p class="muted tiny"><code id="edit-username">—</code></p>
+          </div>
+          <button class="btn ghost mini" id="edit-close" type="button" aria-label="Close">✕</button>
+        </div>
+
+        <div class="edit-grid">
+          <label class="field">
+            <span><span data-i18n="form.quota">حجم</span> <em data-i18n="form.quotaHint">گیگابایت · ۰ = نامحدود</em></span>
+            <input id="e-gb" type="number" min="0" step="1" inputmode="numeric" />
+          </label>
+          <label class="field">
+            <span data-i18n="form.days">مدت اعتبار</span>
+            <select id="e-expire-preset">
+              <option value="keep" data-i18n="edit.keepExpiry">بدون تغییر</option>
+              <option value="30" data-i18n="days.30">۳۰ روز</option>
+              <option value="60" data-i18n="days.60">۶۰ روز</option>
+              <option value="90" data-i18n="days.90">۹۰ روز</option>
+              <option value="180" data-i18n="days.180">۱۸۰ روز</option>
+              <option value="365" data-i18n="days.365">۳۶۵ روز</option>
+              <option value="custom" data-i18n="days.custom">تاریخ دقیق…</option>
+              <option value="never" data-i18n="days.never">بدون انقضا</option>
+            </select>
+          </label>
+          <label class="field hidden" id="e-expire-date-wrap">
+            <span data-i18n="form.expireDate">تاریخ انقضا</span>
+            <input id="e-expire-date" type="date" dir="ltr" />
+          </label>
+          <label class="field">
+            <span data-i18n="form.group">گروه پنل</span>
+            <select id="e-group"></select>
+          </label>
+          <label class="field span-2">
+            <span><span data-i18n="form.note">یادداشت</span> <em data-i18n="edit.noteHint">اختیاری · خالی = بدون تغییر</em></span>
+            <input id="e-note" type="text" maxlength="200" placeholder="—" />
+          </label>
+          <label class="field span-2">
+            <span><span data-i18n="field.password">رمز عبور</span> <em data-i18n="edit.passwordHint">خالی = بدون تغییر</em></span>
+            <div class="input-group">
+              <input id="e-password" type="text" dir="ltr" placeholder="—" />
+              <button class="btn mini" id="e-random-password" type="button" data-i18n="form.random">رندوم</button>
+            </div>
+          </label>
+        </div>
+
+        <label class="toggle-row" for="e-lock">
+          <span class="toggle-copy">
+            <strong data-i18n="edit.lock">قفل ورود</strong>
+            <span class="muted tiny" data-i18n="edit.lockHint">تا وقتی قفل است، کاربر نمی‌تواند وارد اپ شود.</span>
+          </span>
+          <input type="checkbox" id="e-lock" class="switch" />
+        </label>
+
+        <p id="edit-error" class="error hidden"></p>
+
+        <div class="edit-actions">
+          <button class="btn ghost sm" id="edit-revoke" type="button" data-i18n="edit.revoke">لینک ساب جدید</button>
+          <div class="row-actions edit-buttons">
+            <button class="btn ghost sm" id="edit-cancel" type="button" data-i18n="modal.cancel">انصراف</button>
+            <button class="btn primary sm" id="edit-save" type="button" data-i18n="edit.save">ذخیره</button>
+          </div>
+        </div>
+        <p class="hint" data-i18n="edit.revokeHint">با بازنشانی، لینک ساب قبلی فورا از کار می‌افتد و یک لینک تازه ساخته می‌شود. کاربر باید از لینک جدید استفاده کند.</p>
+      </div>
+    </div>
+
     <div id="toast" class="toast hidden"></div>
 
     <script src="app.js"></script>

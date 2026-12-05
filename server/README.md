@@ -66,10 +66,15 @@ fallback pair for this panel.
 | POST | `/api/magsin/event` | token | One support signal per type (`connected`, `configs_ok`, `connect_failed`) |
 | GET | `/api/magsin/app-version` | – | Latest app `version_code` / `version_name` / `url` for the in-app update check |
 | GET | `/api/magsin/admin/user-status?username=` | superuser | App login + last events + live panel state, for support |
+| GET | `/api/magsin/admin/users/{id}` | superuser | One user + its current panel groups |
+| PATCH | `/api/magsin/admin/users/{id}` | superuser | Edit quota, expiry, group, note, password or the sign-in lock |
+| POST | `/api/magsin/admin/users/{id}/revoke-sub` | superuser | Revoke the subscription token and store the new link |
 | GET | `/api/magsin/status` | – | Liveness probe |
 
 Errors are `{ "error": "<code>", "message": "<Persian copy>" }` with codes:
 `account_disabled`, `subscription_missing`, `subscription_inactive`,
+`account_locked` (the admin blocked sign-in; the login is rejected by an
+`onRecordAuthRequest` hook before any token is issued),
 `subscription_exhausted`, `subscription_not_found`, `panel_unreachable`,
 `panel_rate_limited`, `device_limit`, `internal_error`.
 
@@ -149,6 +154,27 @@ you opened is remembered for the browser tab:
 The bulk form takes a count (1–50), a username length and one plan, then shows
 the credentials with copy-all and a CSV download. The user list is loaded on
 demand (it does live panel lookups), so opening the panel only fetches stats.
+
+### Editing a user
+
+Every row has **Edit** (ویرایش), which loads the local record plus the user's
+current panel groups and lets an admin change any of these without recreating
+the account:
+
+| Field | Effect |
+| --- | --- |
+| quota (GB) | `PATCH`/`PUT /api/user/{username}` with `data_limit`; `0` = unlimited |
+| validity | 30/60/90/180/365 days, an exact date, or never — sent as `expire` |
+| panel group | `group_ids`, resolved against `GET /api/groups` |
+| note | appended to the plan summary in the panel's `note` |
+| password | PocketBase password only; the app session is invalidated by the token rotation |
+| **Lock sign-in** | `is_locked` on the PocketBase record — the login route rejects the account with 403 and `/me` returns `account_locked` |
+
+Only the fields that changed are sent, so a password/lock-only edit still works
+when the panel is unreachable. The same dialog has **New subscription link**
+(`POST /api/user/{username}/revoke_sub`): it needs a second click to confirm,
+then the old link dies immediately, the new one is stored in `pg_sub_url` and
+the admin can copy it from the row again.
 
 The header of the sidebar carries two switches, both kept in `localStorage`:
 

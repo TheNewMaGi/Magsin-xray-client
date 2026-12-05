@@ -16,6 +16,9 @@
  *   POST   /api/magsin/admin/users       create app login + PasarGuard user
  *   POST   /api/magsin/admin/users/bulk  create up to 50 users at once
  *   GET    /api/magsin/admin/users       list users created from the panel
+ *   GET    /api/magsin/admin/users/{id}  one user + its panel groups
+ *   PATCH  /api/magsin/admin/users/{id}  edit plan, group, password or lock
+ *   POST   /api/magsin/admin/users/{id}/revoke-sub  new subscription token
  *   DELETE /api/magsin/admin/users/{id}  remove both sides
  *
  * The app routes require a valid PocketBase auth token for the `users`
@@ -111,6 +114,27 @@ routerAdd(
 
 routerAdd(
     "GET",
+    "/api/magsin/admin/users/{id}",
+    (e) => require(__hooks + "/lib/admin.js").handleGetUser(e),
+    $apis.requireAuth("_superusers")
+);
+
+routerAdd(
+    "PATCH",
+    "/api/magsin/admin/users/{id}",
+    (e) => require(__hooks + "/lib/admin.js").handleUpdateUser(e),
+    $apis.requireAuth("_superusers")
+);
+
+routerAdd(
+    "POST",
+    "/api/magsin/admin/users/{id}/revoke-sub",
+    (e) => require(__hooks + "/lib/admin.js").handleRevokeSubscription(e),
+    $apis.requireAuth("_superusers")
+);
+
+routerAdd(
+    "GET",
     "/api/magsin/admin/user-status",
     (e) => require(__hooks + "/lib/admin.js").handleUserStatus(e),
     $apis.requireAuth("_superusers")
@@ -122,3 +146,14 @@ routerAdd(
     (e) => require(__hooks + "/lib/admin.js").handleDeleteUser(e),
     $apis.requireAuth("_superusers")
 );
+
+// A locked account must not be able to sign in at all. Checked here (not only
+// in /me) because the app logs in straight against the users collection.
+onRecordAuthRequest((e) => {
+    if (e.record.getBool("is_locked")) {
+        throw new ForbiddenError(
+            "حساب شما توسط مدیر قفل شده است. برای پیگیری با پشتیبانی تماس بگیرید."
+        );
+    }
+    e.next();
+}, "users");

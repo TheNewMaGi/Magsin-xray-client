@@ -85,6 +85,13 @@ function currentUser(e) {
 }
 
 function requireActive(record) {
+    if (record.getBool("is_locked")) {
+        throw new MagsinError(
+            403,
+            "account_locked",
+            "حساب شما توسط مدیر قفل شده است. برای پیگیری با پشتیبانی تماس بگیرید."
+        );
+    }
     if (!record.getBool("is_active")) {
         throw new MagsinError(
             403,
