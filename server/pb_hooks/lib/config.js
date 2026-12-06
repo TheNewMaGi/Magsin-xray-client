@@ -92,11 +92,11 @@ module.exports = {
     },
     /**
      * Days a referral bonus revives an expired plan for, so the extra GB can
-     * be used. 0 keeps an expired plan expired (the app then says so).
+     * be used. At least 1: a gift the invitee cannot use is not a gift.
      */
     referralRenewDays: function () {
         var days = envInt("MAGSIN_REFERRAL_RENEW_DAYS", 7);
-        return days > 0 ? days : 0;
+        return days > 0 ? days : 7;
     },
     /**
      * Optional invite landing template, e.g. "https://magsin.example/i/{code}".

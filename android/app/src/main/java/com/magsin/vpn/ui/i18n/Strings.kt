@@ -270,31 +270,19 @@ class MagsinStrings(val language: AppLanguage) {
     }
 
     /**
-     * The same gift, told truthfully: an expired or data-exhausted plan is
-     * revived as well, and an unlimited one gains no quota at all.
+     * The same gift, told truthfully: a blocked plan is revived as well, and an
+     * unlimited one gains no quota at all.
      */
-    fun inviteReward(
-        gb: Int,
-        reactivated: Boolean,
-        renewDays: Int,
-        stillBlocked: Boolean,
-        unlimited: Boolean,
-    ) = when {
+    fun inviteReward(gb: Int, reactivated: Boolean, unlimited: Boolean) = when {
         reactivated && unlimited -> if (fa) {
-            "کد ثبت شد؛ اشتراک شما نامحدود است و ${digits(renewDays)} روز دیگر فعال شد؛ $gb گیگ به حساب دعوت‌کننده رفت"
+            "کد ثبت شد؛ اشتراک شما نامحدود بود و دوباره فعال شد. $gb گیگ به حساب دعوت‌کننده رفت"
         } else {
-            "Code applied; your plan is unlimited and active for $renewDays more days - the " +
-                "$gb GB went to your friend"
+            "Code applied; your unlimited plan is active again and the $gb GB went to your friend"
         }
         reactivated -> if (fa) {
-            "کد ثبت شد؛ $gb گیگ اضافه شد و اشتراک شما ${digits(renewDays)} روز دیگر فعال شد"
+            "کد ثبت شد؛ $gb گیگ اضافه شد و اشتراک شما دوباره فعال شد"
         } else {
-            "Code applied; $gb GB added and your plan is active for $renewDays more days"
-        }
-        stillBlocked -> if (fa) {
-            "کد ثبت شد و $gb گیگ اضافه شد، اما اشتراک شما منقضی است؛ برای استفاده تمدید کنید"
-        } else {
-            "Code applied and $gb GB added, but your plan has expired - renew to use it"
+            "Code applied; $gb GB added and your plan is active again"
         }
         unlimited -> if (fa) {
             "کد ثبت شد؛ اشتراک شما نامحدود است و $gb گیگ به حساب دعوت‌کننده اضافه شد"

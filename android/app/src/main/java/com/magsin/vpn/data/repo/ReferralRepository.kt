@@ -58,13 +58,7 @@ class ReferralRepository @Inject constructor(
         if (BuildFlags.useFakeData) {
             return@withContext if (code.trim().length >= 4) {
                 Result.success(
-                    InviteReward(
-                        bonusGb = 3,
-                        reactivated = false,
-                        renewDays = 0,
-                        stillBlocked = false,
-                        unlimited = false,
-                    ),
+                    InviteReward(bonusGb = 3, reactivated = false, unlimited = false),
                 )
             } else {
                 Result.failure(IllegalArgumentException("invite_code_required"))
@@ -77,8 +71,6 @@ class ReferralRepository @Inject constructor(
                 InviteReward(
                     bonusGb = response.bonusGb,
                     reactivated = response.inviteeReactivated,
-                    renewDays = response.inviteeRenewDays,
-                    stillBlocked = response.inviteeStillBlocked,
                     unlimited = response.inviteeUnlimited,
                 ),
             )

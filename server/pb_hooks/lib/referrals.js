@@ -167,41 +167,35 @@ function panelUsername(record) {
 function grantSide(record, gb) {
     var result = $pgAdmin.grantBonus(panelUsername(record), gb, $config.referralRenewDays());
     try {
-        var changed = false;
-        if (!result.unlimited && result.after > 0) {
-            record.set("data_limit_bytes", result.after);
-            changed = true;
-        }
-        if (result.reactivated && result.renew_days > 0) {
-            record.set("expire_at", new Date(Date.now() + result.renew_days * 86400000).toISOString());
-            changed = true;
-        }
-        if (changed) $app.save(record);
+        if (result.after > 0) record.set("data_limit_bytes", result.after);
+        if (result.expire) record.set("expire_at", result.expire);
+        if (result.after > 0 || result.expire) $app.save(record);
     } catch (err) {
         console.error("magsin-referral: could not store local quota for " + record.id);
     }
     return result;
 }
 
-/** Undoes one side after the other half failed; never throws. */
+/**
+ * Undoes one side after the other half failed: the panel fields are restored
+ * from the snapshot and the local record follows. Never throws - the original
+ * failure is what the caller reports.
+ */
 function undoGrant(record, result) {
     try {
         $pgAdmin.restorePanelUser(panelUsername(record), result.snapshot);
     } catch (err) {
         console.error(
-            "magsin-referral: rollback failed for " +
+            "magsin-referral: panel rollback failed for " +
                 record.getString("username") +
                 ": " +
                 (err && err.message ? err.message : err)
         );
     }
     try {
-        var before = result.snapshot ? result.snapshot.data_limit : undefined;
-        if (before !== undefined && before !== null && Number(before) > 0) {
-            record.set("data_limit_bytes", Number(before));
-            if (result.reactivated) record.set("expire_at", result.snapshot.expire || "");
-            $app.save(record);
-        }
+        record.set("data_limit_bytes", Number(result.snapshot.data_limit || 0));
+        if (result.expire) record.set("expire_at", result.snapshot.expire || "");
+        $app.save(record);
     } catch (err) {
         console.error("magsin-referral: local rollback failed for " + record.id);
     }
@@ -297,12 +291,37 @@ function redeem(e, invitee, rawCode) {
         );
     }
 
-    invitee.set("ref_by", inviter.id);
-    invitee.set("ref_redeemed", true);
-    e.app.save(invitee);
+    try {
+        invitee.set("ref_by", inviter.id);
+        invitee.set("ref_redeemed", true);
+        e.app.save(invitee);
 
-    inviter.set("ref_bonus_gb", Number(inviter.get("ref_bonus_gb") || 0) + gb);
-    e.app.save(inviter);
+        inviter.set("ref_bonus_gb", Number(inviter.get("ref_bonus_gb") || 0) + gb);
+        e.app.save(inviter);
+    } catch (err) {
+        // Paid in PasarGuard but not recorded: undo both halves, or a retry
+        // would pay the pair twice.
+        undoGrant(invitee, inviteeResult);
+        undoGrant(inviter, inviterResult);
+        try {
+            invitee.set("ref_by", "");
+            invitee.set("ref_redeemed", false);
+            e.app.save(invitee);
+        } catch (resetErr) {
+            console.error("magsin-referral: could not reset the invitee record " + invitee.id);
+        }
+        console.error(
+            "magsin-referral: could not record the pair for " +
+                invitee.getString("username") +
+                ": " +
+                (err && err.message ? err.message : err)
+        );
+        throw new MagsinError(
+            503,
+            "invite_reward_failed",
+            "ثبت کد انجام نشد. کمی بعد دوباره تلاش کنید."
+        );
+    }
 
     writeLedger(inviter, invitee, code, gb, "applied");
 
@@ -310,16 +329,13 @@ function redeem(e, invitee, rawCode) {
     // and the app refreshes right after redeeming.
     $pg.clearCache();
 
-    // The app tells the invitee exactly what happened: extra GB, a revived
-    // expired plan, or a bonus on an unlimited one that adds no quota.
+    // The app words its confirmation from these two flags: extra GB, a plan
+    // that was revived, and the unlimited plan where no quota can be added.
     return {
         ok: true,
         bonus_gb: gb,
-        inviter_unlimited: inviterResult.unlimited,
         invitee_unlimited: inviteeResult.unlimited,
         invitee_reactivated: inviteeResult.reactivated,
-        invitee_renew_days: inviteeResult.renew_days,
-        invitee_still_blocked: inviteeResult.still_blocked,
         invites: countInvites(inviter.id),
     };
 }

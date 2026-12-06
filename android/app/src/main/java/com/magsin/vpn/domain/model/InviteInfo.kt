@@ -7,9 +7,9 @@ package com.magsin.vpn.domain.model
  */
 data class InviteReward(
     val bonusGb: Int,
+    /** The plan was expired or data-exhausted and is usable again. */
     val reactivated: Boolean,
-    val renewDays: Int,
-    val stillBlocked: Boolean,
+    /** An unlimited plan gains no quota; the GB only reached the inviter. */
     val unlimited: Boolean,
 )
 

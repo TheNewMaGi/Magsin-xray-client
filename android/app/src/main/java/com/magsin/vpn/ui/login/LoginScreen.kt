@@ -83,8 +83,6 @@ fun LoginScreen(
             s.inviteReward(
                 gb = reward.bonusGb,
                 reactivated = reward.reactivated,
-                renewDays = reward.renewDays,
-                stillBlocked = reward.stillBlocked,
                 unlimited = reward.unlimited,
             ),
             Toast.LENGTH_LONG,

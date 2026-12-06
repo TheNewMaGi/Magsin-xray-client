@@ -851,11 +851,9 @@ private fun RedeemInviteDialog(
                     text = s.inviteReward(
                         gb = reward.bonusGb,
                         reactivated = reward.reactivated,
-                        renewDays = reward.renewDays,
-                        stillBlocked = reward.stillBlocked,
                         unlimited = reward.unlimited,
                     ),
-                    color = if (reward.stillBlocked) MagsinDanger else MagsinSuccess,
+                    color = MagsinSuccess,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else {
