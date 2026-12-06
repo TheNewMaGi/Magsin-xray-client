@@ -12,7 +12,7 @@ window.MAGSIN_SITE = {
   size: "۱۲ مگابایت",
   minAndroid: "۸",
 
-  telegram: "magsin_support",
+  telegram: "@magsin_support",
   telegramUrl: "", // e.g. https://t.me/magsin_support
   email: "support@magsin.app",
   hours: "هر روز، ۹ تا ۲۳",

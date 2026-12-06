@@ -29,6 +29,17 @@
     el.insertBefore(document.createTextNode(value + " "), el.firstChild);
   }
 
+  /* ---------- sticky header backdrop ---------- */
+
+  var header = document.getElementById("header");
+  if (header) {
+    var onScroll = function () {
+      header.classList.toggle("stuck", window.scrollY > 8);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+  }
+
   /* ---------- mobile navigation ---------- */
 
   var nav = $(".nav");
