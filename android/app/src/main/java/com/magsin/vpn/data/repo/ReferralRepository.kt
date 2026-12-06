@@ -4,6 +4,7 @@ import com.magsin.vpn.data.remote.ApiErrors
 import com.magsin.vpn.data.remote.PocketBaseApi
 import com.magsin.vpn.data.remote.dto.RedeemInviteRequest
 import com.magsin.vpn.domain.model.InviteInfo
+import com.magsin.vpn.domain.model.InviteReward
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
@@ -52,11 +53,19 @@ class ReferralRepository @Inject constructor(
         }
     }
 
-    /** Returns the GB awarded to this account, or the server's error. */
-    suspend fun redeem(code: String): Result<Int> = withContext(Dispatchers.IO) {
+    /** What the bonus did to this account, or the server's error. */
+    suspend fun redeem(code: String): Result<InviteReward> = withContext(Dispatchers.IO) {
         if (BuildFlags.useFakeData) {
             return@withContext if (code.trim().length >= 4) {
-                Result.success(3)
+                Result.success(
+                    InviteReward(
+                        bonusGb = 3,
+                        reactivated = false,
+                        renewDays = 0,
+                        stillBlocked = false,
+                        unlimited = false,
+                    ),
+                )
             } else {
                 Result.failure(IllegalArgumentException("invite_code_required"))
             }
@@ -64,7 +73,15 @@ class ReferralRepository @Inject constructor(
 
         try {
             val response = api.redeemInvite(RedeemInviteRequest(code.trim()))
-            Result.success(response.bonusGb)
+            Result.success(
+                InviteReward(
+                    bonusGb = response.bonusGb,
+                    reactivated = response.inviteeReactivated,
+                    renewDays = response.inviteeRenewDays,
+                    stillBlocked = response.inviteeStillBlocked,
+                    unlimited = response.inviteeUnlimited,
+                ),
+            )
         } catch (t: Throwable) {
             Result.failure(ApiErrors.map(t))
         }

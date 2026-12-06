@@ -506,17 +506,32 @@ function updateUser(username, changes) {
     return { username: updated.username || username, subscription_url: subUrl, raw: updated };
 }
 
+function parsePanelDate(value) {
+    if (value === null || value === undefined || value === "") return null;
+    if (typeof value === "number") return value > 0 ? new Date(value * 1000) : null;
+    var ms = Date.parse(String(value));
+    return isNaN(ms) ? null : new Date(ms);
+}
+
 /**
- * Adds (or, with a negative delta, removes) quota on a panel user.
+ * Adds a bonus to a panel user and makes sure the account can actually use it.
  *
  * Used by the referral program: a bonus is extra gigabytes on top of the
  * current plan, not a new plan. `data_limit == 0` means unlimited, where
  * adding GB is meaningless - the caller gets `unlimited: true` instead of an
  * error so the invite can still be recorded.
  *
- * @returns {object} { unlimited, before, after }
+ * An expired or limited account is blocked no matter how much quota it has, so
+ * the gift used to be invisible: the panel kept the old `expire`/`status` and
+ * the tunnel stayed down. The bonus therefore also reactivates the account -
+ * the block is lifted and, when it had expired, the plan runs for `renewDays`
+ * more so the extra gigabytes can be spent. With renewDays 0 an expired plan
+ * stays expired; the result says so (`still_blocked`) and the caller reports it.
+ *
+ * @returns {object} { unlimited, before, after, reactivated, renew_days,
+ *                     still_blocked, snapshot }
  */
-function shiftQuotaGb(username, gb) {
+function grantBonus(username, gb, renewDays) {
     var GB = 1024 * 1024 * 1024;
     var current = findPanelUser(username);
     if (!current) {
@@ -524,12 +539,78 @@ function shiftQuotaGb(username, gb) {
     }
 
     var before = Number(current.data_limit || 0);
-    if (!(before > 0)) return { unlimited: true, before: 0, after: 0 };
+    var unlimited = !(before > 0);
+    var after = unlimited ? 0 : Math.max(1, before + Math.round(Number(gb || 0) * GB));
 
-    var after = before + Math.round(Number(gb || 0) * GB);
-    if (after < 1) after = 1;
-    updateUser(username, { dataLimit: after });
-    return { unlimited: false, before: before, after: after };
+    var snapshot = {
+        data_limit: current.data_limit,
+        expire: current.expire === undefined ? null : current.expire,
+        status: current.status || null,
+    };
+
+    var status = String(current.status || "active");
+    var expireAt = parsePanelDate(current.expire);
+    var expired = status === "expired" || (expireAt !== null && expireAt.getTime() <= Date.now());
+
+    var changes = {};
+    if (!unlimited) changes.dataLimit = after;
+
+    var reactivated = false;
+    var stillBlocked = false;
+    if (expired) {
+        var days = Number(renewDays || 0);
+        if (days > 0) {
+            changes.expire = new Date(Date.now() + days * 86400000).toISOString();
+            changes.status = "active";
+            reactivated = true;
+        } else {
+            stillBlocked = true;
+        }
+    } else if (status === "limited") {
+        changes.status = "active";
+        reactivated = true;
+    }
+
+    if (changes.dataLimit === undefined && changes.expire === undefined && changes.status === undefined) {
+        return {
+            unlimited: unlimited,
+            before: before,
+            after: before,
+            reactivated: false,
+            renew_days: 0,
+            still_blocked: stillBlocked,
+            snapshot: snapshot,
+        };
+    }
+
+    updateUser(username, changes);
+
+    return {
+        unlimited: unlimited,
+        before: before,
+        after: after,
+        reactivated: reactivated,
+        renew_days: reactivated && expired ? Number(renewDays || 0) : 0,
+        still_blocked: stillBlocked,
+        snapshot: snapshot,
+    };
+}
+
+/**
+ * Puts a panel user back the way `grantBonus` found it, for the referral
+ * rollback when the other half of the pair failed. Best effort: the caller
+ * logs a failure instead of throwing, because the original error matters more.
+ */
+function restorePanelUser(username, snapshot) {
+    if (!snapshot) return false;
+    var changes = {};
+    if (snapshot.data_limit !== undefined && snapshot.data_limit !== null) {
+        changes.dataLimit = Number(snapshot.data_limit || 0);
+    }
+    if (snapshot.expire !== undefined) changes.expire = snapshot.expire;
+    if (snapshot.status) changes.status = snapshot.status;
+    updateUser(username, changes);
+    return true;
 }
 
 /**
@@ -594,7 +675,8 @@ module.exports = {
     createUser: createUser,
     deleteUser: deleteUser,
     updateUser: updateUser,
-    shiftQuotaGb: shiftQuotaGb,
+    grantBonus: grantBonus,
+    restorePanelUser: restorePanelUser,
     revokeSubscription: revokeSubscription,
     findPanelUser: findPanelUser,
     listGroups: listGroups,

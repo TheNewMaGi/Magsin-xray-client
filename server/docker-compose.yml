@@ -36,6 +36,8 @@ services:
       # GB added to both sides when a new account redeems an invite code;
       # 0 turns the program off.
       MAGSIN_REFERRAL_BONUS_GB: ${MAGSIN_REFERRAL_BONUS_GB:-3}
+      # Days a bonus revives an expired plan for (0 = don't revive).
+      MAGSIN_REFERRAL_RENEW_DAYS: ${MAGSIN_REFERRAL_RENEW_DAYS:-7}
       # Public origin used to build invite links (default: request Host).
       MAGSIN_PUBLIC_URL: ${MAGSIN_PUBLIC_URL:-}
       # Optional invite landing override, e.g. https://magsin.example/i/{code}

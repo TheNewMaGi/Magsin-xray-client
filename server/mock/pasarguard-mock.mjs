@@ -219,10 +219,15 @@ async function handleAdmin(req, url, parts) {
     const user = CREATED[found.token];
     if (body.data_limit !== undefined) user.data_limit = Number(body.data_limit || 0);
     if (body.expire !== undefined) {
-      user.expire =
-        body.expire && Number(body.expire) > 0
-          ? new Date(Number(body.expire) * 1000).toISOString()
-          : null;
+      // The panel accepts a datetime; unix seconds are accepted as a courtesy.
+      const numeric = Number(body.expire);
+      const parsed =
+        !body.expire
+          ? null
+          : Number.isFinite(numeric) && numeric > 0
+            ? new Date(numeric * 1000)
+            : new Date(body.expire);
+      user.expire = parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString() : null;
     }
     if (Array.isArray(body.group_ids)) {
       user.group_ids = body.group_ids;

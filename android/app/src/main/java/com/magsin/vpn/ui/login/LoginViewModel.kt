@@ -6,6 +6,7 @@ import com.magsin.vpn.data.prefs.AppSettings
 import com.magsin.vpn.data.repo.AuthRepository
 import com.magsin.vpn.data.repo.ReferralRepository
 import com.magsin.vpn.data.repo.SubscriptionRepository
+import com.magsin.vpn.domain.model.InviteReward
 import com.magsin.vpn.domain.model.MagsinError
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,8 +23,8 @@ data class LoginUiState(
     val loading: Boolean = false,
     val error: String? = null,
     val loggedIn: Boolean = false,
-    /** GB awarded once the invite code was applied, for a one-time toast. */
-    val inviteRewardGb: Int? = null,
+    /** What the invite code did once applied, for a one-time toast. */
+    val inviteReward: InviteReward? = null,
     val inviteError: String? = null,
 ) {
     val canSubmit: Boolean
@@ -82,11 +83,11 @@ class LoginViewModel @Inject constructor(
                     // A new install may carry a friend's code: redeem it before
                     // the user reaches Home, but never block the login on it.
                     val code = state.inviteCode.trim()
-                    var rewardGb: Int? = null
+                    var reward: InviteReward? = null
                     var inviteError: String? = null
                     if (code.isNotEmpty()) {
                         referralRepository.redeem(code).fold(
-                            onSuccess = { rewardGb = it },
+                            onSuccess = { reward = it },
                             onFailure = { throwable ->
                                 inviteError = (throwable as? MagsinError)?.message
                                     ?: throwable.message
@@ -105,7 +106,7 @@ class LoginViewModel @Inject constructor(
                             loading = false,
                             loggedIn = true,
                             password = "",
-                            inviteRewardGb = rewardGb,
+                            inviteReward = reward,
                             inviteError = inviteError,
                         )
                     }

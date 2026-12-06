@@ -14,6 +14,7 @@ import com.magsin.vpn.data.repo.SubscriptionRepository
 import com.magsin.vpn.data.repo.Telemetry
 import com.magsin.vpn.data.repo.UpdateRepository
 import com.magsin.vpn.domain.model.InviteInfo
+import com.magsin.vpn.domain.model.InviteReward
 import com.magsin.vpn.domain.model.MagsinError
 import com.magsin.vpn.domain.model.ServerConfig
 import com.magsin.vpn.domain.model.Subscription
@@ -46,7 +47,7 @@ data class ReportState(
 /** Progress of the "I have an invite code" form. */
 data class InviteRedeemState(
     val submitting: Boolean = false,
-    val rewardGb: Int? = null,
+    val reward: InviteReward? = null,
     val error: String? = null,
 )
 
@@ -202,8 +203,8 @@ class AccountViewModel @Inject constructor(
 
         viewModelScope.launch {
             referralRepository.redeem(code).fold(
-                onSuccess = { gb ->
-                    _inviteRedeem.value = InviteRedeemState(rewardGb = gb)
+                onSuccess = { reward ->
+                    _inviteRedeem.value = InviteRedeemState(reward = reward)
                     appSettings.setPendingInviteCode(null)
                     loadInvite()
                     // The quota on the server changed; refresh the cards.

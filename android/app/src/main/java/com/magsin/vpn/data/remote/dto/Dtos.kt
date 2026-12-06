@@ -115,6 +115,10 @@ data class RedeemInviteResponse(
     @SerializedName("ok") val ok: Boolean = true,
     @SerializedName("bonus_gb") val bonusGb: Int = 0,
     @SerializedName("invites") val invites: Int = 0,
+    @SerializedName("invitee_unlimited") val inviteeUnlimited: Boolean = false,
+    @SerializedName("invitee_reactivated") val inviteeReactivated: Boolean = false,
+    @SerializedName("invitee_renew_days") val inviteeRenewDays: Int = 0,
+    @SerializedName("invitee_still_blocked") val inviteeStillBlocked: Boolean = false,
 )
 
 // --- Errors -----------------------------------------------------------------

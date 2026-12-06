@@ -76,9 +76,19 @@ fun LoginScreen(
         if (state.loggedIn) onLoggedIn()
     }
 
-    LaunchedEffect(state.inviteRewardGb) {
-        val gb = state.inviteRewardGb ?: return@LaunchedEffect
-        Toast.makeText(context, s.inviteRedeemed(gb), Toast.LENGTH_LONG).show()
+    LaunchedEffect(state.inviteReward) {
+        val reward = state.inviteReward ?: return@LaunchedEffect
+        Toast.makeText(
+            context,
+            s.inviteReward(
+                gb = reward.bonusGb,
+                reactivated = reward.reactivated,
+                renewDays = reward.renewDays,
+                stillBlocked = reward.stillBlocked,
+                unlimited = reward.unlimited,
+            ),
+            Toast.LENGTH_LONG,
+        ).show()
     }
 
     LaunchedEffect(state.inviteError) {

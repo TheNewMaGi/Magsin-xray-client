@@ -845,10 +845,17 @@ private fun RedeemInviteDialog(
             )
         },
         text = {
-            if (state.rewardGb != null) {
+            if (state.reward != null) {
+                val reward = state.reward!!
                 Text(
-                    text = s.inviteRedeemed(state.rewardGb!!),
-                    color = MagsinSuccess,
+                    text = s.inviteReward(
+                        gb = reward.bonusGb,
+                        reactivated = reward.reactivated,
+                        renewDays = reward.renewDays,
+                        stillBlocked = reward.stillBlocked,
+                        unlimited = reward.unlimited,
+                    ),
+                    color = if (reward.stillBlocked) MagsinDanger else MagsinSuccess,
                     style = MaterialTheme.typography.bodyMedium,
                 )
             } else {
@@ -892,7 +899,7 @@ private fun RedeemInviteDialog(
             }
         },
         confirmButton = {
-            if (state.rewardGb != null) {
+            if (state.reward != null) {
                 TextButton(onClick = onDismiss) {
                     Text(s.ok, color = MagsinAccentLight)
                 }
@@ -909,7 +916,7 @@ private fun RedeemInviteDialog(
             }
         },
         dismissButton = {
-            if (state.rewardGb == null) {
+            if (state.reward == null) {
                 TextButton(onClick = onDismiss) {
                     Text(s.cancel, color = MagsinTextSecondary)
                 }

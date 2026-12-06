@@ -161,20 +161,50 @@ function panelUsername(record) {
 }
 
 /**
- * Applies one side of the bonus and keeps the local quota column in step, so
- * the panel's user list shows the same number PasarGuard does.
+ * Applies one side of the bonus and keeps the local quota/expiry columns in
+ * step, so the panel's user list shows the same numbers PasarGuard does.
  */
-function shiftQuota(record, gb) {
-    var result = $pgAdmin.shiftQuotaGb(panelUsername(record), gb);
-    if (!result.unlimited && result.after > 0) {
-        try {
+function grantSide(record, gb) {
+    var result = $pgAdmin.grantBonus(panelUsername(record), gb, $config.referralRenewDays());
+    try {
+        var changed = false;
+        if (!result.unlimited && result.after > 0) {
             record.set("data_limit_bytes", result.after);
-            $app.save(record);
-        } catch (err) {
-            console.error("magsin-referral: could not store data_limit_bytes for " + record.id);
+            changed = true;
         }
+        if (result.reactivated && result.renew_days > 0) {
+            record.set("expire_at", new Date(Date.now() + result.renew_days * 86400000).toISOString());
+            changed = true;
+        }
+        if (changed) $app.save(record);
+    } catch (err) {
+        console.error("magsin-referral: could not store local quota for " + record.id);
     }
     return result;
+}
+
+/** Undoes one side after the other half failed; never throws. */
+function undoGrant(record, result) {
+    try {
+        $pgAdmin.restorePanelUser(panelUsername(record), result.snapshot);
+    } catch (err) {
+        console.error(
+            "magsin-referral: rollback failed for " +
+                record.getString("username") +
+                ": " +
+                (err && err.message ? err.message : err)
+        );
+    }
+    try {
+        var before = result.snapshot ? result.snapshot.data_limit : undefined;
+        if (before !== undefined && before !== null && Number(before) > 0) {
+            record.set("data_limit_bytes", Number(before));
+            if (result.reactivated) record.set("expire_at", result.snapshot.expire || "");
+            $app.save(record);
+        }
+    } catch (err) {
+        console.error("magsin-referral: local rollback failed for " + record.id);
+    }
 }
 
 function writeLedger(inviter, invitee, code, gb, status) {
@@ -236,7 +266,7 @@ function redeem(e, invitee, rawCode) {
 
     var inviterResult;
     try {
-        inviterResult = shiftQuota(inviter, gb);
+        inviterResult = grantSide(inviter, gb);
     } catch (err) {
         console.error(
             "magsin-referral: inviter side failed for " + inviter.getString("username") + ": " +
@@ -251,17 +281,11 @@ function redeem(e, invitee, rawCode) {
 
     var inviteeResult;
     try {
-        inviteeResult = shiftQuota(invitee, gb);
+        inviteeResult = grantSide(invitee, gb);
     } catch (err) {
-        // Undo the inviter's half so the pair stays consistent and the
-        // invitee can retry later.
-        if (!inviterResult.unlimited) {
-            try {
-                shiftQuota(inviter, -gb);
-            } catch (rollbackErr) {
-                console.error("magsin-referral: rollback failed for " + inviter.getString("username"));
-            }
-        }
+        // Undo the inviter's half (quota, expiry and status) so the pair stays
+        // consistent and the invitee can retry later.
+        undoGrant(inviter, inviterResult);
         console.error(
             "magsin-referral: invitee side failed for " + invitee.getString("username") + ": " +
                 (err && err.message ? err.message : err)
@@ -286,11 +310,16 @@ function redeem(e, invitee, rawCode) {
     // and the app refreshes right after redeeming.
     $pg.clearCache();
 
+    // The app tells the invitee exactly what happened: extra GB, a revived
+    // expired plan, or a bonus on an unlimited one that adds no quota.
     return {
         ok: true,
         bonus_gb: gb,
         inviter_unlimited: inviterResult.unlimited,
         invitee_unlimited: inviteeResult.unlimited,
+        invitee_reactivated: inviteeResult.reactivated,
+        invitee_renew_days: inviteeResult.renew_days,
+        invitee_still_blocked: inviteeResult.still_blocked,
         invites: countInvites(inviter.id),
     };
 }
