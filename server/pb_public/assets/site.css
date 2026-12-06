@@ -289,13 +289,10 @@ body.nav-open .site-header {
   width: 36px;
   height: 36px;
   border-radius: 11px;
-  display: grid;
-  place-items: center;
-  font-size: 19px;
-  font-weight: 800;
-  color: var(--on-primary);
-  background: linear-gradient(150deg, #48e8d2, #21b8a6);
-  box-shadow: 0 14px 28px -16px rgba(45, 212, 191, 0.9);
+  display: block;
+  object-fit: cover;
+  background: #120a22;
+  box-shadow: 0 14px 30px -16px rgba(124, 92, 255, 0.85);
 }
 
 .nav-links {
@@ -598,7 +595,6 @@ h3.sub {
   width: 26px;
   height: 26px;
   border-radius: 8px;
-  font-size: 13px;
 }
 
 .pill {

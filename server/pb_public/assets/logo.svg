@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="Magsin">
+  <defs>
+    <radialGradient id="orb" cx="36.8" cy="32.4" r="79" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4C1D95" />
+      <stop offset="1" stop-color="#1E0F40" />
+    </radialGradient>
+  </defs>
+  <rect width="108" height="108" rx="24" fill="#120A22" />
+  <g transform="translate(23 23) scale(0.62)">
+    <circle cx="50" cy="50" r="44" fill="url(#orb)" />
+    <ellipse cx="50" cy="50" rx="18" ry="44" fill="none" stroke="#7C3AED" stroke-width="1.8" />
+    <path d="M6 50H94" fill="none" stroke="#7C3AED" stroke-width="1.8" stroke-linecap="round" />
+    <path d="M11 30Q50 40 89 30" fill="none" stroke="#7C3AED" stroke-width="1.8" stroke-linecap="round" />
+    <path d="M11 70Q50 60 89 70" fill="none" stroke="#7C3AED" stroke-width="1.8" stroke-linecap="round" />
+    <circle cx="50" cy="50" r="44" fill="none" stroke="#A78BFA" stroke-width="1.6" stroke-opacity="0.55" />
+    <path
+      d="M29 68V34l21 20 21-20v34"
+      fill="none"
+      stroke="#1E0F40"
+      stroke-width="16"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M29 68V34l21 20 21-20v34"
+      fill="none"
+      stroke="#F3EEFF"
+      stroke-width="8"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <circle cx="29" cy="68" r="6" fill="#A78BFA" stroke="#1E0F40" stroke-width="2.5" />
+    <circle cx="71" cy="68" r="6" fill="#A78BFA" stroke="#1E0F40" stroke-width="2.5" />
+  </g>
+</svg>
