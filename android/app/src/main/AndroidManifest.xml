@@ -39,6 +39,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <!-- Invite links (magsin://invite?code=ABCDEF) open the app with the
+                 friend's code already filled in. The share link is the
+                 server's /i/{code} page, which falls back to the APK. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="magsin" android:host="invite" />
+            </intent-filter>
         </activity>
 
         <!-- TUN based VPN core -->

@@ -92,10 +92,26 @@ module.exports = {
     },
     /**
      * Optional invite landing template, e.g. "https://magsin.example/i/{code}".
-     * When empty the app download link is used instead.
+     * When empty the built-in landing (this server at /i/{code}) is used, so
+     * shares point at a page that opens the app or offers the download.
      */
     referralLinkTemplate: function () {
         return env("MAGSIN_INVITE_URL", "");
+    },
+    /**
+     * Public origin of this PocketBase instance, e.g. "https://vpn.example.com".
+     * Only needed when the Host header does not match the public address
+     * (a reverse proxy usually forwards the right one).
+     */
+    publicUrl: function () {
+        return env("MAGSIN_PUBLIC_URL", "").replace(/\/+$/, "");
+    },
+    /**
+     * Deep link the landing page opens, e.g. "magsin://invite?code={code}".
+     * `{code}` is replaced with the invite code.
+     */
+    inviteDeepLinkTemplate: function () {
+        return env("MAGSIN_INVITE_DEEPLINK", "magsin://invite?code={code}");
     },
 
     // --- app update channel ------------------------------------------------

@@ -103,6 +103,11 @@ class AccountViewModel @Inject constructor(
     private val _inviteRedeem = MutableStateFlow(InviteRedeemState())
     val inviteRedeem: StateFlow<InviteRedeemState> = _inviteRedeem.asStateFlow()
 
+    /** Code that arrived from magsin://invite, waiting for the user to confirm. */
+    val pendingInviteCode: StateFlow<String?> = appSettings.pendingInviteCode
+
+    fun clearPendingInviteCode() = appSettings.setPendingInviteCode(null)
+
     fun username(): String? = authRepository.username()
 
     fun protocolLabel(): String = appSettings.protocolLabel()
@@ -199,6 +204,7 @@ class AccountViewModel @Inject constructor(
             referralRepository.redeem(code).fold(
                 onSuccess = { gb ->
                     _inviteRedeem.value = InviteRedeemState(rewardGb = gb)
+                    appSettings.setPendingInviteCode(null)
                     loadInvite()
                     // The quota on the server changed; refresh the cards.
                     subscriptionRepository.refresh()

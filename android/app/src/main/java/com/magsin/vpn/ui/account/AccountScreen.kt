@@ -110,6 +110,7 @@ fun AccountScreen(
     val invite by viewModel.invite.collectAsStateWithLifecycle()
     val inviteError by viewModel.inviteError.collectAsStateWithLifecycle()
     val inviteRedeem by viewModel.inviteRedeem.collectAsStateWithLifecycle()
+    val pendingInviteCode by viewModel.pendingInviteCode.collectAsStateWithLifecycle()
 
     val blockIpv6 by viewModel.blockIpv6.collectAsStateWithLifecycle()
     val fragmentMode by viewModel.fragmentMode.collectAsStateWithLifecycle()
@@ -138,6 +139,14 @@ fun AccountScreen(
     var showPasswordDialog by remember { mutableStateOf(false) }
     var showInviteDialog by remember { mutableStateOf(false) }
     val passwordState by viewModel.passwordState.collectAsStateWithLifecycle()
+
+    // An invite link while signed in: open the form with the code already in it.
+    LaunchedEffect(pendingInviteCode) {
+        if (pendingInviteCode != null) {
+            viewModel.resetInviteRedeemState()
+            showInviteDialog = true
+        }
+    }
 
     val username = viewModel.username() ?: s.noAccount
 
@@ -624,10 +633,12 @@ fun AccountScreen(
     if (showInviteDialog) {
         RedeemInviteDialog(
             state = inviteRedeem,
+            initialCode = pendingInviteCode.orEmpty(),
             onSubmit = viewModel::redeemInvite,
             onDismiss = {
                 showInviteDialog = false
                 viewModel.resetInviteRedeemState()
+                viewModel.clearPendingInviteCode()
             },
         )
     }
@@ -818,9 +829,10 @@ private fun RedeemInviteDialog(
     state: InviteRedeemState,
     onSubmit: (String) -> Unit,
     onDismiss: () -> Unit,
+    initialCode: String = "",
 ) {
     val s = strings
-    var code by remember { mutableStateOf("") }
+    var code by remember(initialCode) { mutableStateOf(initialCode) }
 
     AlertDialog(
         onDismissRequest = { if (!state.submitting) onDismiss() },

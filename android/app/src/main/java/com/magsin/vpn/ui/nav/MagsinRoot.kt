@@ -13,6 +13,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -46,19 +47,27 @@ fun MagsinRoot(
     rootViewModel: RootViewModel = hiltViewModel(),
 ) {
     val loggedIn by rootViewModel.isLoggedIn.collectAsStateWithLifecycle()
+    val pendingInvite by rootViewModel.pendingInviteCode.collectAsStateWithLifecycle()
 
     if (loggedIn) {
-        MainScaffold()
+        // A link tapped while already signed in goes straight to the invite form.
+        MainScaffold(pendingInvite = pendingInvite)
     } else {
         LoginScreen(onLoggedIn = { /* session flow switches the tree */ })
     }
 }
 
 @Composable
-private fun MainScaffold() {
+private fun MainScaffold(pendingInvite: String?) {
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
+
+    LaunchedEffect(pendingInvite) {
+        if (pendingInvite == null) return@LaunchedEffect
+        if (currentRoute == Routes.ACCOUNT) return@LaunchedEffect
+        navController.navigate(Routes.ACCOUNT) { launchSingleTop = true }
+    }
 
     // One slow, soft gradient behind every screen keeps the brand consistent.
     val background = Brush.verticalGradient(

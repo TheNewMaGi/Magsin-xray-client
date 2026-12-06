@@ -78,6 +78,12 @@ routerAdd("GET", "/api/magsin/app-version", (e) =>
     require(__hooks + "/lib/api.js").handleAppVersion(e)
 );
 
+// Public invite landing: opens the app with the code pre-filled, or offers the
+// APK when the app is not installed yet. Shared links point here.
+routerAdd("GET", "/i/{code}", (e) =>
+    require(__hooks + "/lib/invite_page.js").handle(e)
+);
+
 routerAdd("GET", "/api/magsin/status", (e) =>
     e.json(200, { ok: true, service: "magsin-api" })
 );

@@ -65,6 +65,7 @@ fallback pair for this panel.
 | POST | `/api/magsin/password` | token | Change the caller's own password (`current_password`, `new_password`) |
 | POST | `/api/magsin/event` | token | One support signal per type (`connected`, `configs_ok`, `connect_failed`) |
 | GET | `/api/magsin/invite` | token | The caller's invite code, share link, invite count and earned GB |
+| GET | `/i/{code}` | public | Invite landing: opens `magsin://invite?code=CODE`, or offers the APK when the app is not installed |
 | POST | `/api/magsin/invite/redeem` | token | Redeem a friend's code once (`code`); adds the bonus GB to both subscriptions |
 | GET | `/api/magsin/app-version` | – | Latest app `version_code` / `version_name` / `url` for the in-app update check |
 | GET | `/api/magsin/admin/user-status?username=` | superuser | App login + last events + live panel state, for support |
@@ -177,7 +178,7 @@ demand (it does live panel lookups), so opening the panel only fetches stats.
 | Connection dashboard | آمار → خطاها و پشتیبانی | recent tunnel/handshake failures and reports sent from the app |
 | Health + reconcile | تنظیمات | panel reachability, cache age, session/payment counts, manual reconcile |
 | Expiry pause | تنظیمات → قفل خودکار | optional nightly job setting `is_active=false` for expired users; a renewal turns them back on |
-| Referral program | تنظیمات → برنامهٔ دعوت | every user has one code (shown in the app under «دعوت دوستان»); when a new account redeems it, MAGSIN_REFERRAL_BONUS_GB (default 3) is added to both PasarGuard quotas and the pair is written to `referrals`. The card shows the bonus, successful invites and the latest pairs |
+| Referral program | تنظیمات → برنامهٔ دعوت | every user has one code (shown in the app under «دعوت دوستان»); when a new account redeems it, MAGSIN_REFERRAL_BONUS_GB (default 3) is added to both PasarGuard quotas and the pair is written to `referrals`. The card shows the bonus, successful invites and the latest pairs. Shares use this server's `/i/{code}` landing (override with MAGSIN_INVITE_URL), which deep-links into the app and falls back to MAGSIN_APP_APK_URL |
 
 Nightly maintenance runs from `pb_hooks/cron.pb.js`: reconcile at 02:30,
 expiry pause at 03:00 (when enabled) and session cleanup at 04:15.

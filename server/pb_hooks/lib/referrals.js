@@ -75,10 +75,52 @@ function ensureCode(e, record) {
     );
 }
 
-/** Share link: the invite landing when configured, else the app download. */
-function inviteLink(code) {
+/**
+ * Public origin of this server, taken from MAGSIN_PUBLIC_URL when set and
+ * otherwise from the request (a reverse proxy forwards the public host).
+ */
+function requestOrigin(e) {
+    var configured = $config.publicUrl();
+    if (configured) return configured;
+    if (!e || !e.request) return "";
+
+    var header = e.request.header;
+    var host = "";
+    var proto = "";
+    if (header) {
+        // A proxy that keeps the backend Host is common; trust its own header
+        // first, then fall back to Host.
+        host = String(header.get("X-Forwarded-Host") || "");
+        proto = String(header.get("X-Forwarded-Proto") || "");
+    }
+    if (!host) {
+        try {
+            host = String(e.request.host || "");
+        } catch (err) {
+            host = "";
+        }
+    }
+    host = host.split(",")[0].replace(/\s+/g, "");
+    if (!host) return "";
+
+    proto = proto.split(",")[0].replace(/\s+/g, "").toLowerCase();
+    if (proto !== "http" && proto !== "https") {
+        proto = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host) ? "http" : "https";
+    }
+    return proto + "://" + host;
+}
+
+/**
+ * Share link: an explicit template, else this server's own landing page (which
+ * opens the app or offers the download), else the APK with `?ref=`. The code is
+ * what redeems, so a code-only share still works.
+ */
+function inviteLink(code, e) {
     var template = $config.referralLinkTemplate();
     if (template) return template.replace("{code}", encodeURIComponent(code));
+
+    var origin = requestOrigin(e);
+    if (origin) return origin + "/i/" + encodeURIComponent(code);
 
     var apk = $config.appApkUrl();
     if (!apk) return "";
@@ -106,7 +148,7 @@ function summary(e, record) {
     var code = ensureCode(e, record);
     return {
         code: code,
-        link: inviteLink(code),
+        link: inviteLink(code, e),
         bonus_gb: $config.referralBonusGb(),
         invites: countInvites(record.id),
         earned_gb: Number(record.get("ref_bonus_gb") || 0),

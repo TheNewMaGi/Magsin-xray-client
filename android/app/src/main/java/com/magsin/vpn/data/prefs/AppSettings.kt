@@ -70,6 +70,14 @@ class AppSettings @Inject constructor(
     )
     val language: StateFlow<AppLanguage> = _language.asStateFlow()
 
+    /**
+     * A friend's invite code that arrived through magsin://invite?code=... .
+     * Kept on disk so it survives the cold start the link triggers, and until
+     * it is redeemed or the user dismisses the form.
+     */
+    private val _pendingInviteCode = MutableStateFlow(prefs.getString(KEY_PENDING_INVITE, null))
+    val pendingInviteCode: StateFlow<String?> = _pendingInviteCode.asStateFlow()
+
     fun selectServer(id: String?) {
         _selectedServerId.value = id
         prefs.edit { putString(KEY_SELECTED, id) }
@@ -143,6 +151,19 @@ class AppSettings @Inject constructor(
     fun setLanguage(language: AppLanguage) {
         _language.value = language
         prefs.edit { putString(KEY_LANGUAGE, language.name) }
+    }
+
+    /** Normalises an invite code the same way the login form does. */
+    fun setPendingInviteCode(code: String?) {
+        val clean = code
+            ?.uppercase()
+            ?.filter { it.isLetterOrDigit() }
+            ?.take(16)
+            ?.takeIf { it.length >= 4 }
+        _pendingInviteCode.value = clean
+        prefs.edit {
+            if (clean == null) remove(KEY_PENDING_INVITE) else putString(KEY_PENDING_INVITE, clean)
+        }
     }
 
     /**
@@ -225,5 +246,6 @@ class AppSettings @Inject constructor(
         const val KEY_QUOTA_ALERT = "quota_alert_sent_"
         const val KEY_UPDATE_CHECK = "update_check_at"
         const val KEY_EXPIRY_ALERT = "expiry_alert_mark"
+        const val KEY_PENDING_INVITE = "pending_invite_code"
     }
 }

@@ -2,6 +2,7 @@ package com.magsin.vpn
 
 import android.Manifest
 import android.app.Activity
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -41,6 +42,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        readInviteLink(intent)
+
         WindowCompat.setDecorFitsSystemWindows(window, true)
 
         setContent {
@@ -75,6 +78,26 @@ class MainActivity : ComponentActivity() {
         }
 
         requestNotificationPermissionIfNeeded()
+    }
+
+    /** A warm app gets the invite link through here, not through onCreate. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        readInviteLink(intent)
+    }
+
+    /**
+     * magsin://invite?code=ABCDEF (also magsin://invite/ABCDEF). The code is
+     * stored so Login pre-fills it, or the account screen opens its form.
+     */
+    private fun readInviteLink(intent: Intent?) {
+        val data = intent?.data ?: return
+        if (!"magsin".equals(data.scheme, ignoreCase = true)) return
+        if (!"invite".equals(data.host, ignoreCase = true)) return
+
+        val code = data.getQueryParameter("code") ?: data.lastPathSegment
+        if (!code.isNullOrBlank()) appSettings.setPendingInviteCode(code)
     }
 
     /** Android 13+ requires this for the persistent connection notification. */

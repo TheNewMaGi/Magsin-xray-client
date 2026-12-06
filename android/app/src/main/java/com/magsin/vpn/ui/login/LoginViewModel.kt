@@ -2,6 +2,7 @@ package com.magsin.vpn.ui.login
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.magsin.vpn.data.prefs.AppSettings
 import com.magsin.vpn.data.repo.AuthRepository
 import com.magsin.vpn.data.repo.ReferralRepository
 import com.magsin.vpn.data.repo.SubscriptionRepository
@@ -34,10 +35,24 @@ class LoginViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val subscriptionRepository: SubscriptionRepository,
     private val referralRepository: ReferralRepository,
+    private val appSettings: AppSettings,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
     val uiState: StateFlow<LoginUiState> = _uiState.asStateFlow()
+
+    init {
+        // An invite link opens the app straight onto this screen: pre-fill the
+        // code so a friend only has to enter their own account.
+        viewModelScope.launch {
+            appSettings.pendingInviteCode.collect { code ->
+                if (code.isNullOrBlank()) return@collect
+                _uiState.update {
+                    if (it.inviteCode.isBlank()) it.copy(inviteCode = code) else it
+                }
+            }
+        }
+    }
 
     fun onUsernameChange(value: String) {
         _uiState.update { it.copy(username = value, error = null) }
@@ -78,6 +93,10 @@ class LoginViewModel @Inject constructor(
                             },
                         )
                     }
+
+                    // The link's code has been used (or reported): it must not
+                    // be applied to the next login on this device.
+                    if (code.isNotEmpty()) appSettings.setPendingInviteCode(null)
 
                     // Warm the cache so Home has data immediately.
                     subscriptionRepository.refresh()

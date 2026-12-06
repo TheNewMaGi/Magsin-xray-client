@@ -2,6 +2,7 @@ package com.magsin.vpn.ui.root
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.magsin.vpn.data.prefs.AppSettings
 import com.magsin.vpn.data.repo.AuthRepository
 import com.magsin.vpn.data.repo.SubscriptionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -13,9 +14,13 @@ import javax.inject.Inject
 class RootViewModel @Inject constructor(
     private val authRepository: AuthRepository,
     private val subscriptionRepository: SubscriptionRepository,
+    private val appSettings: AppSettings,
 ) : ViewModel() {
 
     val isLoggedIn: StateFlow<Boolean> = authRepository.isLoggedIn
+
+    /** Set when an invite link arrived and has not been used yet. */
+    val pendingInviteCode: StateFlow<String?> = appSettings.pendingInviteCode
 
     init {
         if (authRepository.isLoggedIn.value) {
